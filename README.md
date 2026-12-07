@@ -1,4 +1,4 @@
-# BreakDownMachine — Android Maintenance OS
+# BreakDownMachine — APK
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.02.01-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
@@ -22,7 +22,6 @@ Aplikasi ini berperan sebagai klien mobile yang terintegrasi dengan layanan **RE
 - [Struktur Proyek](#-struktur-proyek)
 - [Pengujian (Testing)](#-pengujian-testing)
 - [Cara Menjalankan Proyek](#-cara-menjalankan-proyek)
-- [Kontak](#-kontak)
 
 ---
 
