@@ -1,7 +1,6 @@
 # Retrofit & OkHttp
 -keepattributes Signature, InnerClasses, EnclosingMethod, MethodParameters
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
--keep interface com.example.myapplication.core.network.api.** { *; }
 -keep interface com.example.myapplication.feature.** { *; }
 -keepclassmembers,allowshrinking,allowobfuscation interface * {
     @retrofit2.http.* <methods>;
@@ -28,17 +27,17 @@
 -keepclasseswithmembers class com.example.myapplication.core.storage.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.example.myapplication.data.dto.**$$serializer { *; }
--keepclassmembers class com.example.myapplication.data.dto.** {
-    *** Companion;
-}
--keepclasseswithmembers class com.example.myapplication.data.dto.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
 -keep,includedescriptorclasses class com.example.myapplication.feature.**$$serializer { *; }
 -keepclassmembers class com.example.myapplication.feature.** {
     *** Companion;
 }
 -keepclasseswithmembers class com.example.myapplication.feature.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.myapplication.app.navigation.**$$serializer { *; }
+-keepclassmembers class com.example.myapplication.app.navigation.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.myapplication.app.navigation.** {
     kotlinx.serialization.KSerializer serializer(...);
 }

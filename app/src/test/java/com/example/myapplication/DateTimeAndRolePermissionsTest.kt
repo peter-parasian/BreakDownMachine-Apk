@@ -1,9 +1,9 @@
 package com.example.myapplication
 
+import com.example.myapplication.app.navigation.AppNavKey
+import com.example.myapplication.app.navigation.RolePermissions
 import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.common.UserRoles
-import com.example.myapplication.ui.model.AppRoute
-import com.example.myapplication.ui.model.RolePermissions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -41,12 +41,12 @@ class DateTimeAndRolePermissionsTest {
     @Test
     fun `rolePermissions match dotnet authorization policies`() {
         // SuperAdmin & Admin
-        assertFalse(RolePermissions.isRouteAllowed(AppRoute.Dashboard, UserRoles.SUPER_ADMIN))
+        assertFalse(RolePermissions.isRouteAllowed(AppNavKey.Dashboard, UserRoles.SUPER_ADMIN))
         assertFalse(RolePermissions.canViewDashboard(UserRoles.SUPER_ADMIN))
-        assertTrue(RolePermissions.isRouteAllowed(AppRoute.Dashboard, UserRoles.ADMIN))
-        assertTrue(RolePermissions.isRouteAllowed(AppRoute.Dashboard, UserRoles.LEADER_PRODUCTION))
-        assertTrue(RolePermissions.isRouteAllowed(AppRoute.VerifyUsers, UserRoles.SUPER_ADMIN))
-        assertFalse(RolePermissions.isRouteAllowed(AppRoute.VerifyUsers, UserRoles.ADMIN))
+        assertTrue(RolePermissions.isRouteAllowed(AppNavKey.Dashboard, UserRoles.ADMIN))
+        assertTrue(RolePermissions.isRouteAllowed(AppNavKey.Dashboard, UserRoles.LEADER_PRODUCTION))
+        assertTrue(RolePermissions.isRouteAllowed(AppNavKey.VerifyUsers, UserRoles.SUPER_ADMIN))
+        assertFalse(RolePermissions.isRouteAllowed(AppNavKey.VerifyUsers, UserRoles.ADMIN))
         assertTrue(RolePermissions.canViewTechnicians(UserRoles.ADMIN))
         assertFalse(RolePermissions.canManageUsers(UserRoles.ADMIN))
 
@@ -64,5 +64,23 @@ class DateTimeAndRolePermissionsTest {
         assertTrue(RolePermissions.canReportDamage(UserRoles.LEADER_PRODUCTION))
         assertFalse(RolePermissions.canReportDamage(UserRoles.MANAGER_PRODUCTION))
         assertTrue(RolePermissions.canManageRepairSchedules(UserRoles.MANAGER_PRODUCTION))
+
+        // Notification deep-link resolution
+        assertEquals(
+            AppNavKey.CompletedRepairs,
+            RolePermissions.resolveNotificationTarget("RepairCompleted", "DamageReport", UserRoles.LEADER_MAINTENANCE)
+        )
+        assertEquals(
+            AppNavKey.RepairSchedules,
+            RolePermissions.resolveNotificationTarget("DamageReportApproved", "DamageReport", UserRoles.MANAGER_PRODUCTION)
+        )
+        assertEquals(
+            AppNavKey.PendingApprovals,
+            RolePermissions.resolveNotificationTarget("RepairScheduleApproved", "RepairSchedule", UserRoles.LEADER_MAINTENANCE)
+        )
+        assertEquals(
+            AppNavKey.KytReviews,
+            RolePermissions.resolveNotificationTarget("KytReportApproved", "KytReport", UserRoles.MANAGER_MAINTENANCE)
+        )
     }
 }

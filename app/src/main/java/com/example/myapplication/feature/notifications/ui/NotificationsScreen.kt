@@ -28,14 +28,12 @@ import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.ui.components.*
 import com.example.myapplication.core.ui.theme.LocalExtendedColors
 import com.example.myapplication.feature.notifications.data.NotificationResponse
-import com.example.myapplication.ui.model.AppRoute
-import com.example.myapplication.ui.model.RolePermissions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
-    userRole: String,
-    onNavigate: (AppRoute) -> Unit,
+    canOpenTarget: (NotificationResponse) -> Boolean,
+    onOpenTarget: (NotificationResponse) -> Unit,
     snackbarHostState: SnackbarHostState,
     contentPadding: PaddingValues,
     viewModel: NotificationsViewModel = hiltViewModel()
@@ -324,7 +322,7 @@ fun NotificationsScreen(
 
     selectedNotif?.let { notif ->
         val latest = uiState.items.firstOrNull { it.id == notif.id } ?: notif
-        val targetRoute = targetRouteForNotification(latest, userRole)
+        val hasTarget = canOpenTarget(latest)
         val tone = notificationTone(latest.type)
 
         AppDialog(
@@ -337,11 +335,11 @@ fun NotificationsScreen(
                 ) {
                     Text("Tutup")
                 }
-                if (targetRoute != null) {
+                if (hasTarget) {
                     Button(
                         onClick = {
                             selectedNotif = null
-                            onNavigate(targetRoute)
+                            onOpenTarget(latest)
                         },
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -444,19 +442,4 @@ private fun notificationTypeLabel(type: String): String = when (type) {
     "KytReportRejected" -> "Form KYT Ditolak"
     "RepairCompleted" -> "Perbaikan Selesai"
     else -> type
-}
-
-private fun targetRouteForNotification(notif: NotificationResponse, userRole: String): AppRoute? {
-    val candidates = when {
-        notif.type.equals("RepairCompleted", ignoreCase = true) ->
-            listOf(AppRoute.CompletedRepairs, AppRoute.RepairSchedules)
-        notif.referenceType.equals("DamageReport", ignoreCase = true) ->
-            listOf(AppRoute.RepairSchedules, AppRoute.ReportDamage)
-        notif.referenceType.equals("RepairSchedule", ignoreCase = true) ->
-            listOf(AppRoute.PendingApprovals, AppRoute.RepairSchedules)
-        notif.referenceType.equals("KytReport", ignoreCase = true) ->
-            listOf(AppRoute.KytReviews, AppRoute.PendingApprovals)
-        else -> emptyList()
-    }
-    return candidates.firstOrNull { RolePermissions.isRouteAllowed(it, userRole) }
 }

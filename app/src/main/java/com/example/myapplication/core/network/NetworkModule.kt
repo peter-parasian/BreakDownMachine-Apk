@@ -1,9 +1,6 @@
 package com.example.myapplication.core.network
 
 import com.example.myapplication.BuildConfig
-import com.example.myapplication.core.network.api.MasterApi
-import com.example.myapplication.core.network.api.UserApi
-import com.example.myapplication.core.network.api.WorkflowApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -173,19 +170,4 @@ object NetworkModule {
         .client(mainClient)
         .addConverterFactory(converterFactory)
         .build()
-
-    @Provides
-    @Singleton
-    fun provideMasterApi(@MainRetrofit retrofit: Retrofit): MasterApi =
-        retrofit.create(MasterApi::class.java)
-
-    @Provides
-    @Singleton
-    fun provideUserApi(@MainRetrofit retrofit: Retrofit): UserApi =
-        retrofit.create(UserApi::class.java)
-
-    @Provides
-    @Singleton
-    fun provideWorkflowApi(@MainRetrofit retrofit: Retrofit): WorkflowApi =
-        retrofit.create(WorkflowApi::class.java)
 }

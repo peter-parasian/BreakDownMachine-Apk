@@ -1,0 +1,674 @@
+package com.example.myapplication.feature.users.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.myapplication.core.common.UserRoles
+import com.example.myapplication.core.ui.components.*
+import com.example.myapplication.core.ui.theme.LocalExtendedColors
+import com.example.myapplication.feature.users.data.TechnicianResponse
+import com.example.myapplication.feature.users.data.UserDepartmentOption
+import com.example.myapplication.feature.users.data.UserLineOption
+import com.example.myapplication.feature.users.data.UserResponse
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UsersScreen(
+    currentUserId: Int,
+    isSuperAdmin: Boolean,
+    snackbarHostState: SnackbarHostState,
+    contentPadding: PaddingValues,
+    viewModel: UsersViewModel = hiltViewModel()
+) {
+    val ext = LocalExtendedColors.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var showAddModal by remember { mutableStateOf(false) }
+    var editingUser by remember { mutableStateOf<UserResponse?>(null) }
+    var deletingUser by remember { mutableStateOf<UserResponse?>(null) }
+    var editingTech by remember { mutableStateOf<TechnicianResponse?>(null) }
+    var deletingTech by remember { mutableStateOf<TechnicianResponse?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.onScreenVisible()
+    }
+
+    LaunchedEffect(uiState.successMessage) {
+        uiState.successMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessages()
+        }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = uiState.isLoading && (uiState.users.isNotEmpty() || uiState.technicians.isNotEmpty()),
+        onRefresh = { viewModel.loadInitial() },
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                PageHeader(title = if (isSuperAdmin) "Manajemen User" else "Daftar Teknisi") {
+                    if (isSuperAdmin) {
+                        Button(
+                            onClick = { showAddModal = true },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                if (uiState.activeTab == 1) "Tambah Teknisi" else "Tambah User",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isSuperAdmin) {
+                item {
+                    AppSegmentedControl(
+                        options = listOf(
+                            "Akun Pengguna (${uiState.userTotalItems})",
+                            "Teknisi (${uiState.techTotalItems})"
+                        ),
+                        selectedIndex = uiState.activeTab,
+                        onSelect = viewModel::selectTab
+                    )
+                }
+            }
+
+            item {
+                SectionCard(contentPadding = PaddingValues(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isSuperAdmin && uiState.activeTab == 0) {
+                            val currentRoleLabel = UserRoles.allManageableRoles
+                                .firstOrNull { it.first == uiState.filterRole }?.second ?: "Semua role"
+                            AppDropdownField(
+                                selectedValue = currentRoleLabel,
+                                options = listOf("Semua role") + UserRoles.allManageableRoles.map { it.second },
+                                onSelect = { selected ->
+                                    val code = UserRoles.allManageableRoles
+                                        .firstOrNull { it.second == selected }?.first
+                                    viewModel.setRoleFilter(code)
+                                }
+                            )
+                        }
+                        AppSearchField(
+                            value = uiState.searchQuery,
+                            onValueChange = viewModel::onSearchChange,
+                            placeholder = if (uiState.activeTab == 0) "Cari nama, username, telepon..." else "Cari nama teknisi..."
+                        )
+                    }
+                }
+            }
+
+            if (!uiState.errorMessage.isNullOrBlank()) {
+                item {
+                    ErrorBanner(
+                        message = uiState.errorMessage!!,
+                        onRetry = { viewModel.loadInitial() },
+                        onDismiss = viewModel::clearMessages
+                    )
+                }
+            }
+
+            if (isSuperAdmin && uiState.activeTab == 0) {
+                when {
+                    uiState.isLoading && uiState.users.isEmpty() -> {
+                        item { SectionCard { LoadingStateBox("Memuat pengguna...") } }
+                    }
+                    uiState.users.isEmpty() -> {
+                        item {
+                            SectionCard {
+                                EmptyStateBox(icon = Icons.Default.People, title = "Tidak ada pengguna ditemukan")
+                            }
+                        }
+                    }
+                    else -> {
+                        items(uiState.users, key = { it.id }) { user ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, ext.borderColor),
+                                shadowElevation = 1.dp
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(user.name, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                text = "${user.userName ?: "-"} · ${user.phone ?: "-"}",
+                                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        StatusBadge(if (user.isVerified) "Aktif" else "Menunggu ACC")
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        AppTag(text = UserRoles.displayLabel(user.role), primary = true)
+                                        if (!user.departmentName.isNullOrBlank()) AppTag(text = user.departmentName)
+                                        if (!user.lineName.isNullOrBlank()) AppTag(text = user.lineName)
+                                    }
+                                    if (user.role != UserRoles.TECHNICIAN) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                OutlinedButton(
+                                                    onClick = { editingUser = user },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Edit", style = MaterialTheme.typography.bodySmall)
+                                                }
+                                                if (user.id != currentUserId) {
+                                                    OutlinedButton(
+                                                        onClick = { deletingUser = user },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Hapus", style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard(contentPadding = PaddingValues(0.dp)) {
+                                PaginationFooter(
+                                    totalItems = uiState.userTotalItems,
+                                    itemLabel = "pengguna",
+                                    currentPage = uiState.userPage,
+                                    totalPages = uiState.userTotalPages,
+                                    onPageChange = { viewModel.loadUsers(it) }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                when {
+                    uiState.isLoading && uiState.technicians.isEmpty() -> {
+                        item { SectionCard { LoadingStateBox("Memuat data teknisi...") } }
+                    }
+                    uiState.technicians.isEmpty() -> {
+                        item {
+                            SectionCard {
+                                EmptyStateBox(icon = Icons.Default.Engineering, title = "Belum ada teknisi")
+                            }
+                        }
+                    }
+                    else -> {
+                        items(uiState.technicians, key = { it.id }) { tech ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, ext.borderColor),
+                                shadowElevation = 1.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(tech.name, style = MaterialTheme.typography.titleSmall)
+                                        AppTag(text = tech.departmentName)
+                                    }
+                                    if (isSuperAdmin) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedButton(
+                                                onClick = { editingTech = tech },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Edit", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { deletingTech = tech },
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Hapus", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard(contentPadding = PaddingValues(0.dp)) {
+                                PaginationFooter(
+                                    totalItems = uiState.techTotalItems,
+                                    itemLabel = "teknisi",
+                                    currentPage = uiState.techPage,
+                                    totalPages = uiState.techTotalPages,
+                                    onPageChange = { viewModel.loadTechnicians(it) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddModal) {
+        AddUserOrTechnicianDialog(
+            initialRoleCode = if (uiState.activeTab == 1) UserRoles.TECHNICIAN else "",
+            departments = uiState.departments,
+            lines = uiState.lines,
+            isSubmitting = uiState.isSubmitting,
+            onDismiss = { if (!uiState.isSubmitting) showAddModal = false },
+            onSubmit = { role, name, userName, phone, password, deptId, lineId, verified ->
+                viewModel.createUserOrTechnician(
+                    roleCode = role,
+                    name = name,
+                    userName = userName,
+                    phone = phone,
+                    password = password,
+                    departmentId = deptId,
+                    lineId = lineId,
+                    autoVerify = verified
+                ) { showAddModal = false }
+            }
+        )
+    }
+
+    editingUser?.let { u ->
+        EditUserDialog(
+            user = u,
+            isSelf = u.id == currentUserId,
+            departments = uiState.departments,
+            lines = uiState.lines,
+            isSubmitting = uiState.isSubmitting,
+            onDismiss = { if (!uiState.isSubmitting) editingUser = null },
+            onSave = { name, phone, roleCode, deptId, lineId, isVerified ->
+                viewModel.updateUser(u, name, phone, roleCode, deptId, lineId, isVerified) {
+                    editingUser = null
+                }
+            }
+        )
+    }
+
+    deletingUser?.let { u ->
+        ConfirmActionDialog(
+            title = "Hapus Pengguna",
+            message = "Apakah Anda yakin ingin menghapus akun '${u.name}'?",
+            confirmLabel = "Hapus",
+            isDestructive = true,
+            isLoading = uiState.isSubmitting,
+            onDismiss = { deletingUser = null },
+            onConfirm = { viewModel.deleteUser(u.id) { deletingUser = null } }
+        )
+    }
+
+    editingTech?.let { tech ->
+        var techName by remember(tech.id) { mutableStateOf(tech.name) }
+        var techDept by remember(tech.id) {
+            mutableStateOf(uiState.departments.firstOrNull { it.id == tech.departmentId })
+        }
+        AppDialog(
+            title = "Edit Teknisi",
+            onDismiss = { if (!uiState.isSubmitting) editingTech = null },
+            footer = {
+                OutlinedButton(
+                    onClick = { editingTech = null },
+                    enabled = !uiState.isSubmitting,
+                    shape = RoundedCornerShape(8.dp)
+                ) { Text("Batal") }
+                Button(
+                    onClick = { viewModel.updateTechnician(tech.id, techName, techDept?.id) { editingTech = null } },
+                    enabled = !uiState.isSubmitting,
+                    shape = RoundedCornerShape(8.dp)
+                ) { Text("Simpan Perubahan") }
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Nama Teknisi", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = techName,
+                    onValueChange = { techName = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                AppDropdownField(
+                    label = "Unit Bisnis / Departemen",
+                    selectedValue = techDept?.name.orEmpty(),
+                    options = uiState.departments.map { it.name },
+                    onSelect = { name -> techDept = uiState.departments.firstOrNull { it.name == name } }
+                )
+            }
+        }
+    }
+
+    deletingTech?.let { tech ->
+        ConfirmActionDialog(
+            title = "Hapus Teknisi",
+            message = "Apakah Anda yakin ingin menghapus teknisi '${tech.name}'?",
+            confirmLabel = "Hapus",
+            isDestructive = true,
+            isLoading = uiState.isSubmitting,
+            onDismiss = { deletingTech = null },
+            onConfirm = { viewModel.deleteTechnician(tech.id) { deletingTech = null } }
+        )
+    }
+}
+
+@Composable
+private fun AddUserOrTechnicianDialog(
+    initialRoleCode: String,
+    departments: List<UserDepartmentOption>,
+    lines: List<UserLineOption>,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (
+        roleCode: String,
+        name: String,
+        userName: String,
+        phone: String,
+        password: String,
+        deptId: Int?,
+        lineId: Int?,
+        autoVerify: Boolean
+    ) -> Unit
+) {
+    val creatableRoles = remember {
+        UserRoles.selfRegistrableRoles + (UserRoles.TECHNICIAN to "Teknisi")
+    }
+    var roleCode by remember { mutableStateOf(initialRoleCode) }
+    var name by remember { mutableStateOf("") }
+    var userName by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var selectedDept by remember { mutableStateOf<UserDepartmentOption?>(null) }
+    var selectedLine by remember { mutableStateOf<UserLineOption?>(null) }
+    var autoVerify by remember { mutableStateOf(true) }
+
+    val deptLines = remember(selectedDept, lines) {
+        lines.filter { it.departmentId == selectedDept?.id }
+    }
+
+    AppDialog(
+        title = "Tambah User / Teknisi",
+        onDismiss = onDismiss,
+        footer = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(8.dp)
+            ) { Text("Batal") }
+            Button(
+                onClick = {
+                    onSubmit(
+                        roleCode,
+                        name,
+                        userName,
+                        phone,
+                        password,
+                        selectedDept?.id,
+                        selectedLine?.id,
+                        autoVerify
+                    )
+                },
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text("Simpan")
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppDropdownField(
+                label = "Role",
+                selectedValue = creatableRoles.firstOrNull { it.first == roleCode }?.second.orEmpty(),
+                options = creatableRoles.map { it.second },
+                onSelect = { label ->
+                    roleCode = creatableRoles.firstOrNull { it.second == label }?.first.orEmpty()
+                    if (roleCode == UserRoles.ADMIN || roleCode == UserRoles.TECHNICIAN) {
+                        selectedLine = null
+                    }
+                },
+                placeholder = "Pilih role"
+            )
+            Text("Nama", style = MaterialTheme.typography.labelMedium)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (roleCode != UserRoles.TECHNICIAN) {
+                Text("Username", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = userName,
+                    onValueChange = { userName = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Nomor Telepon", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Password", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    singleLine = true,
+                    placeholder = { Text("Min. 8 karakter (huruf besar, kecil & angka)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (roleCode != UserRoles.ADMIN) {
+                AppDropdownField(
+                    label = "Unit Bisnis / Departemen",
+                    selectedValue = selectedDept?.name.orEmpty(),
+                    options = departments.map { it.name },
+                    onSelect = { deptName ->
+                        selectedDept = departments.firstOrNull { it.name == deptName }
+                        selectedLine = null
+                    },
+                    placeholder = "Pilih departemen"
+                )
+            }
+            if (roleCode == UserRoles.LEADER_PRODUCTION) {
+                AppDropdownField(
+                    label = "Lini Produksi",
+                    selectedValue = selectedLine?.name.orEmpty(),
+                    options = deptLines.map { it.name },
+                    onSelect = { lineName -> selectedLine = deptLines.firstOrNull { it.name == lineName } },
+                    placeholder = if (selectedDept == null) "Pilih departemen dulu" else "Pilih lini produksi",
+                    enabled = selectedDept != null
+                )
+            }
+            if (roleCode != UserRoles.TECHNICIAN) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = autoVerify, onCheckedChange = { autoVerify = it })
+                    Text("Langsung verifikasi dan aktifkan akun", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditUserDialog(
+    user: UserResponse,
+    isSelf: Boolean,
+    departments: List<UserDepartmentOption>,
+    lines: List<UserLineOption>,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (name: String, phone: String, roleCode: String, deptId: Int?, lineId: Int?, isVerified: Boolean) -> Unit
+) {
+    val editableRoles = remember {
+        UserRoles.allManageableRoles.filterNot { it.first == UserRoles.TECHNICIAN }
+    }
+    var editName by remember(user.id) { mutableStateOf(user.name) }
+    var editPhone by remember(user.id) { mutableStateOf(user.phone.orEmpty()) }
+    var editRole by remember(user.id) { mutableStateOf(user.role) }
+    var editDept by remember(user.id) {
+        mutableStateOf(departments.firstOrNull { it.id == user.departmentId })
+    }
+    var editLine by remember(user.id) {
+        mutableStateOf(lines.firstOrNull { it.id == user.lineId })
+    }
+    var editVerified by remember(user.id) { mutableStateOf(user.isVerified) }
+
+    val deptLines = remember(editDept, lines) {
+        lines.filter { it.departmentId == editDept?.id }
+    }
+
+    AppDialog(
+        title = "Edit User: ${user.name}",
+        onDismiss = onDismiss,
+        footer = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(8.dp)
+            ) { Text("Batal") }
+            Button(
+                onClick = { onSave(editName, editPhone, editRole, editDept?.id, editLine?.id, editVerified) },
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(8.dp)
+            ) { Text("Simpan Perubahan") }
+        }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Nama", style = MaterialTheme.typography.labelMedium)
+            OutlinedTextField(
+                value = editName,
+                onValueChange = { editName = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("Nomor Telepon", style = MaterialTheme.typography.labelMedium)
+            OutlinedTextField(
+                value = editPhone,
+                onValueChange = { editPhone = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            AppDropdownField(
+                label = "Role",
+                selectedValue = UserRoles.displayLabel(editRole),
+                options = editableRoles.map { it.second },
+                onSelect = { label ->
+                    editRole = editableRoles.firstOrNull { it.second == label }?.first ?: editRole
+                    if (editRole == UserRoles.ADMIN || editRole == UserRoles.SUPER_ADMIN) {
+                        editDept = null
+                        editLine = null
+                    } else if (editRole != UserRoles.LEADER_PRODUCTION) {
+                        editLine = null
+                    }
+                }
+            )
+            if (editRole != UserRoles.ADMIN && editRole != UserRoles.SUPER_ADMIN) {
+                AppDropdownField(
+                    label = "Departemen",
+                    selectedValue = editDept?.name.orEmpty(),
+                    options = departments.map { it.name },
+                    onSelect = { name ->
+                        editDept = departments.firstOrNull { it.name == name }
+                        editLine = null
+                    }
+                )
+            }
+            if (editRole == UserRoles.LEADER_PRODUCTION) {
+                AppDropdownField(
+                    label = "Lini Produksi",
+                    selectedValue = editLine?.name.orEmpty(),
+                    options = deptLines.map { it.name },
+                    onSelect = { name -> editLine = deptLines.firstOrNull { it.name == name } },
+                    enabled = editDept != null
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = editVerified,
+                    onCheckedChange = { if (!isSelf) editVerified = it },
+                    enabled = !isSelf
+                )
+                Text(
+                    text = if (isSelf) "Akun sendiri selalu aktif" else "Akun terverifikasi (aktif)",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}

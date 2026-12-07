@@ -4,10 +4,10 @@ import com.example.myapplication.core.common.AppError
 import com.example.myapplication.core.network.ApiErrorParser
 import com.example.myapplication.core.network.AuthResponse
 import com.example.myapplication.core.network.CursorPagedResponse
-import com.example.myapplication.data.dto.DamageReportResponse
-import com.example.myapplication.data.dto.KytReportResponse
-import com.example.myapplication.data.dto.RepairLogResponse
-import com.example.myapplication.data.dto.RepairScheduleResponse
+import com.example.myapplication.feature.workflow.data.DamageReportResponse
+import com.example.myapplication.feature.workflow.data.KytReportResponse
+import com.example.myapplication.feature.workflow.data.RepairLogResponse
+import com.example.myapplication.feature.workflow.data.RepairScheduleResponse
 import com.example.myapplication.feature.dashboard.data.BreakdownTrendResponse
 import com.example.myapplication.feature.dashboard.data.MachineStatusResponse
 import com.example.myapplication.feature.notifications.data.NotificationResponse
