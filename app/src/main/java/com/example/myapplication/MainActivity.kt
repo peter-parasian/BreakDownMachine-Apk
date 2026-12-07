@@ -22,25 +22,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.VIEW_MODEL_STORE_OWNER_KEY
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.myapplication.core.common.UserRoles
-import com.example.myapplication.core.storage.SessionManager
 import com.example.myapplication.core.storage.SessionState
 import com.example.myapplication.core.ui.components.AppLogo
 import com.example.myapplication.core.ui.theme.MyApplicationTheme
-import com.example.myapplication.data.repository.AuthRepository
-import com.example.myapplication.data.repository.DashboardRepository
 import com.example.myapplication.data.repository.MasterDataRepository
-import com.example.myapplication.data.repository.NotificationRepository
 import com.example.myapplication.data.repository.UserRepository
 import com.example.myapplication.data.repository.WorkflowRepository
+import com.example.myapplication.feature.auth.ui.LoginScreen
+import com.example.myapplication.feature.auth.ui.RegisterScreen
+import com.example.myapplication.feature.dashboard.ui.DashboardScreen
+import com.example.myapplication.feature.dashboard.ui.HomeScreen
+import com.example.myapplication.feature.notifications.ui.NotificationsScreen
 import com.example.myapplication.ui.model.AppRoute
 import com.example.myapplication.ui.model.RolePermissions
 import com.example.myapplication.ui.screens.*
@@ -49,13 +55,9 @@ import com.example.myapplication.ui.state.*
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-// Jembatan sementara sebelum migrasi ViewModel & Navigation 3 pada Tahap 2-4
+// Jembatan sementara hanya untuk fitur Tahap 3 sebelum migrasi lengkap di Tahap 3-4
 class LegacyScreenBridge @Inject constructor(
-    val sessionManager: SessionManager,
-    val authRepository: AuthRepository,
-    val dashboardRepository: DashboardRepository,
     val masterDataRepository: MasterDataRepository,
-    val notificationRepository: NotificationRepository,
     val userRepository: UserRepository,
     val workflowRepository: WorkflowRepository
 )
@@ -131,23 +133,13 @@ fun BreakDownMachineApp(bridge: LegacyScreenBridge) {
             is SessionState.Unauthenticated -> {
                 if (authRoute == AppRoute.Register) {
                     BackHandler { authRoute = AppRoute.Login }
-                    val registerVm: RegisterViewModel = viewModel(
-                        factory = viewModelFactory { RegisterViewModel(bridge.authRepository) }
-                    )
                     RegisterScreen(
-                        viewModel = registerVm,
                         darkTheme = darkTheme,
                         onToggleTheme = sessionViewModel::toggleTheme,
                         onNavigateLogin = { authRoute = AppRoute.Login }
                     )
                 } else {
-                    val loginVm: LoginViewModel = viewModel(
-                        factory = viewModelFactory {
-                            LoginViewModel(bridge.authRepository, bridge.sessionManager)
-                        }
-                    )
                     LoginScreen(
-                        viewModel = loginVm,
                         darkTheme = darkTheme,
                         onToggleTheme = sessionViewModel::toggleTheme,
                         serverBaseUrl = serverBaseUrl,
@@ -229,13 +221,7 @@ fun BreakDownMachineApp(bridge: LegacyScreenBridge) {
 
                             AppRoute.Dashboard -> {
                                 if (RolePermissions.canViewDashboard(user.role)) {
-                                    val vm: DashboardViewModel = viewModel(
-                                        factory = viewModelFactory {
-                                            DashboardViewModel(bridge.dashboardRepository, bridge.workflowRepository)
-                                        }
-                                    )
                                     DashboardScreen(
-                                        viewModel = vm,
                                         canExportExcel = RolePermissions.canExportMaintenanceExcel(user.role),
                                         snackbarHostState = snackbarHostState,
                                         contentPadding = innerPadding
@@ -249,18 +235,8 @@ fun BreakDownMachineApp(bridge: LegacyScreenBridge) {
                             }
 
                             AppRoute.Notifications -> {
-                                val vm: NotificationsViewModel = viewModel(
-                                    factory = viewModelFactory {
-                                        NotificationsViewModel(
-                                            notificationRepository = bridge.notificationRepository,
-                                            onUnreadCountChanged = sessionViewModel::setUnreadCountLocal
-                                        )
-                                    }
-                                )
                                 NotificationsScreen(
-                                    viewModel = vm,
                                     userRole = user.role,
-                                    sessionUnreadCount = unreadNotifications,
                                     onNavigate = { target ->
                                         if (RolePermissions.isRouteAllowed(target, user.role)) {
                                             currentRoute = target
@@ -427,9 +403,25 @@ private fun AuthenticatedViewModelScope(
     userId: Int,
     content: @Composable () -> Unit
 ) {
-    val owner = remember(userId) {
-        object : ViewModelStoreOwner {
+    val parentOwner = LocalViewModelStoreOwner.current
+    val parentFactoryOwner = parentOwner as? HasDefaultViewModelProviderFactory
+    val owner = remember(userId, parentFactoryOwner) {
+        object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
             override val viewModelStore: ViewModelStore = ViewModelStore()
+
+            override val defaultViewModelProviderFactory: ViewModelProvider.Factory
+                get() = parentFactoryOwner?.defaultViewModelProviderFactory
+                    ?: ViewModelProvider.NewInstanceFactory()
+
+            override val defaultViewModelCreationExtras: CreationExtras
+                get() {
+                    val self = this
+                    val baseExtras = parentFactoryOwner?.defaultViewModelCreationExtras
+                        ?: CreationExtras.Empty
+                    return MutableCreationExtras(baseExtras).apply {
+                        set(VIEW_MODEL_STORE_OWNER_KEY, self)
+                    }
+                }
         }
     }
     DisposableEffect(owner) {

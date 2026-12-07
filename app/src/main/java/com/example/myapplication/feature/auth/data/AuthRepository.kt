@@ -1,18 +1,10 @@
-package com.example.myapplication.data.repository
+package com.example.myapplication.feature.auth.data
 
 import com.example.myapplication.core.common.ApiResult
 import com.example.myapplication.core.common.AppConstants
 import com.example.myapplication.core.common.safeApiCall
-import com.example.myapplication.core.network.api.AuthApi
+import com.example.myapplication.core.network.PagedResponse
 import com.example.myapplication.core.storage.SessionManager
-import com.example.myapplication.data.dto.AuthResponse
-import com.example.myapplication.data.dto.DepartmentResponse
-import com.example.myapplication.data.dto.LineResponse
-import com.example.myapplication.data.dto.LoginRequest
-import com.example.myapplication.data.dto.PagedResponse
-import com.example.myapplication.data.dto.RefreshTokenRequest
-import com.example.myapplication.data.dto.RegisterRequest
-import com.example.myapplication.data.dto.UserResponse
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,8 +13,8 @@ class AuthRepository @Inject constructor(
     private val authApi: AuthApi,
     private val sessionManager: SessionManager
 ) {
-    suspend fun getPublicDepartments(): ApiResult<PagedResponse<DepartmentResponse>> = safeApiCall {
-        val all = mutableListOf<DepartmentResponse>()
+    suspend fun getPublicDepartments(): ApiResult<PagedResponse<PublicDepartmentResponse>> = safeApiCall {
+        val all = mutableListOf<PublicDepartmentResponse>()
         var page = 1
         while (page <= 1000) {
             val response = authApi.getPublicDepartments(
@@ -43,8 +35,8 @@ class AuthRepository @Inject constructor(
         )
     }
 
-    suspend fun getPublicLines(departmentId: Int? = null): ApiResult<PagedResponse<LineResponse>> = safeApiCall {
-        val all = mutableListOf<LineResponse>()
+    suspend fun getPublicLines(departmentId: Int? = null): ApiResult<PagedResponse<PublicLineResponse>> = safeApiCall {
+        val all = mutableListOf<PublicLineResponse>()
         var page = 1
         while (page <= 1000) {
             val response = authApi.getPublicLines(

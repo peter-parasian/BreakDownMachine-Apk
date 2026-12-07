@@ -27,3 +27,20 @@ data class AuthResponse(
     val refreshToken: String? = null,
     val user: UserResponse
 )
+
+@Serializable
+data class PagedResponse<T>(
+    val items: List<T> = emptyList(),
+    val page: Int = 1,
+    val pageSize: Int = 10,
+    val totalItems: Int = 0,
+    val totalPages: Int = 0
+)
+
+@Serializable
+data class CursorPagedResponse<T>(
+    val items: List<T> = emptyList(),
+    val pageSize: Int = 10,
+    val hasMore: Boolean = false,
+    val nextCursor: String? = null
+)

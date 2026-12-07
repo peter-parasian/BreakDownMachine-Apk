@@ -1,13 +1,6 @@
-package com.example.myapplication.core.network.api
+package com.example.myapplication.feature.auth.data
 
-import com.example.myapplication.core.network.AuthResponse
-import com.example.myapplication.core.network.RefreshTokenRequest
-import com.example.myapplication.core.storage.UserResponse
-import com.example.myapplication.data.dto.DepartmentResponse
-import com.example.myapplication.data.dto.LineResponse
-import com.example.myapplication.data.dto.LoginRequest
-import com.example.myapplication.data.dto.PagedResponse
-import com.example.myapplication.data.dto.RegisterRequest
+import com.example.myapplication.core.network.PagedResponse
 import retrofit2.Call
 import retrofit2.Response
 import retrofit2.http.Body
@@ -28,7 +21,7 @@ interface AuthApi {
         @Query("search") search: String? = null,
         @Query("sortBy") sortBy: String = "name",
         @Query("sortDirection") sortDirection: String = "asc"
-    ): PagedResponse<DepartmentResponse>
+    ): PagedResponse<PublicDepartmentResponse>
 
     @GET("api/v1/auth/lines")
     suspend fun getPublicLines(
@@ -38,7 +31,7 @@ interface AuthApi {
         @Query("search") search: String? = null,
         @Query("sortBy") sortBy: String = "name",
         @Query("sortDirection") sortDirection: String = "asc"
-    ): PagedResponse<LineResponse>
+    ): PagedResponse<PublicLineResponse>
 
     @POST("api/v1/auth/register")
     suspend fun register(@Body request: RegisterRequest): UserResponse

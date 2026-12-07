@@ -1,4 +1,4 @@
-package com.example.myapplication.ui.screens
+package com.example.myapplication.feature.notifications.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,26 +21,24 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.ui.components.*
 import com.example.myapplication.core.ui.theme.LocalExtendedColors
-import com.example.myapplication.data.dto.NotificationResponse
+import com.example.myapplication.feature.notifications.data.NotificationResponse
 import com.example.myapplication.ui.model.AppRoute
 import com.example.myapplication.ui.model.RolePermissions
-import com.example.myapplication.ui.state.NotificationsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
-    viewModel: NotificationsViewModel,
     userRole: String,
-    sessionUnreadCount: Int,
     onNavigate: (AppRoute) -> Unit,
     snackbarHostState: SnackbarHostState,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    viewModel: NotificationsViewModel = hiltViewModel()
 ) {
     val ext = LocalExtendedColors.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,12 +49,6 @@ fun NotificationsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.onScreenVisible()
-    }
-
-    LaunchedEffect(sessionUnreadCount) {
-        if (sessionUnreadCount > uiState.unreadCount) {
-            viewModel.onScreenVisible()
-        }
     }
 
     LaunchedEffect(uiState.actionMessage) {

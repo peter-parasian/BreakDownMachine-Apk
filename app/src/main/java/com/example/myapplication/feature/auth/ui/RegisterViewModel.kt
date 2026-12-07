@@ -1,91 +1,31 @@
-package com.example.myapplication.ui.state
+package com.example.myapplication.feature.auth.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.core.common.ApiResult
 import com.example.myapplication.core.common.UserRoles
-import com.example.myapplication.core.storage.SessionManager
-import com.example.myapplication.data.dto.DepartmentResponse
-import com.example.myapplication.data.dto.LineResponse
-import com.example.myapplication.data.dto.RegisterRequest
-import com.example.myapplication.data.repository.AuthRepository
+import com.example.myapplication.feature.auth.data.AuthRepository
+import com.example.myapplication.feature.auth.data.PublicDepartmentResponse
+import com.example.myapplication.feature.auth.data.PublicLineResponse
+import com.example.myapplication.feature.auth.data.RegisterRequest
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-data class LoginUiState(
-    val userName: String = "",
-    val password: String = "",
-    val isLoading: Boolean = false,
-    val errorMessage: String? = null
-)
-
-class LoginViewModel(
-    private val authRepository: AuthRepository,
-    private val sessionManager: SessionManager
-) : ViewModel() {
-
-    private val _uiState = MutableStateFlow(LoginUiState())
-    val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
-
-    fun onUserNameChange(value: String) {
-        _uiState.update { it.copy(userName = value, errorMessage = null) }
-    }
-
-    fun onPasswordChange(value: String) {
-        _uiState.update { it.copy(password = value, errorMessage = null) }
-    }
-
-    fun clearError() {
-        _uiState.update { it.copy(errorMessage = null) }
-    }
-
-    fun login() {
-        val current = _uiState.value
-        val trimmedUser = current.userName.trim()
-        val validationError = when {
-            trimmedUser.isEmpty() -> "Username wajib diisi."
-            current.password.isEmpty() -> "Password wajib diisi."
-            else -> null
-        }
-
-        if (validationError != null) {
-            _uiState.update { it.copy(errorMessage = validationError) }
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (val res = authRepository.login(trimmedUser, current.password)) {
-                is ApiResult.Success -> {
-                    _uiState.update { it.copy(isLoading = false, password = "") }
-                }
-                is ApiResult.Error -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = res.error.message) }
-                }
-            }
-        }
-    }
-
-    fun saveServerUrl(url: String) {
-        viewModelScope.launch {
-            sessionManager.setServerBaseUrl(url)
-        }
-    }
-}
+import javax.inject.Inject
 
 data class RegisterUiState(
     val name: String = "",
     val userName: String = "",
     val phone: String = "",
     val roleCode: String = "",
-    val selectedDepartment: DepartmentResponse? = null,
-    val selectedLine: LineResponse? = null,
+    val selectedDepartment: PublicDepartmentResponse? = null,
+    val selectedLine: PublicLineResponse? = null,
     val password: String = "",
-    val departments: List<DepartmentResponse> = emptyList(),
-    val lines: List<LineResponse> = emptyList(),
+    val departments: List<PublicDepartmentResponse> = emptyList(),
+    val lines: List<PublicLineResponse> = emptyList(),
     val isLoadingDepartments: Boolean = false,
     val isLoadingLines: Boolean = false,
     val isSubmitting: Boolean = false,
@@ -93,7 +33,8 @@ data class RegisterUiState(
     val successMessage: String? = null
 )
 
-class RegisterViewModel(
+@HiltViewModel
+class RegisterViewModel @Inject constructor(
     private val authRepository: AuthRepository
 ) : ViewModel() {
 
@@ -140,7 +81,7 @@ class RegisterViewModel(
         }
     }
 
-    fun onDepartmentSelected(dept: DepartmentResponse) {
+    fun onDepartmentSelected(dept: PublicDepartmentResponse) {
         _uiState.update {
             it.copy(
                 selectedDepartment = dept,
@@ -152,7 +93,7 @@ class RegisterViewModel(
         loadLinesForDepartment(dept.id)
     }
 
-    fun onLineSelected(line: LineResponse) {
+    fun onLineSelected(line: PublicLineResponse) {
         _uiState.update { it.copy(selectedLine = line, errorMessage = null) }
     }
 

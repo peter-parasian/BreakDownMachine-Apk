@@ -1,11 +1,10 @@
-package com.example.myapplication.core.network.api
+package com.example.myapplication.feature.dashboard.data
 
-import com.example.myapplication.data.dto.BreakdownByLineResponse
-import com.example.myapplication.data.dto.BreakdownTrendResponse
-import com.example.myapplication.data.dto.MachineStatusResponse
-import com.example.myapplication.data.dto.RepairDurationResponse
+import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 interface DashboardApi {
     @GET("api/v1/dashboard/machine-status")
@@ -33,4 +32,11 @@ interface DashboardApi {
         @Query("period") period: String,
         @Query("top") top: Int? = null
     ): RepairDurationResponse
+
+    @Streaming
+    @GET("api/v1/maintenance-exports")
+    suspend fun exportMaintenanceExcel(
+        @Query("start_date") startDate: String? = null,
+        @Query("end_date") endDate: String? = null
+    ): Response<ResponseBody>
 }

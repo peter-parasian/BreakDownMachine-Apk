@@ -2,6 +2,7 @@
 -keepattributes Signature, InnerClasses, EnclosingMethod, MethodParameters
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
 -keep interface com.example.myapplication.core.network.api.** { *; }
+-keep interface com.example.myapplication.feature.** { *; }
 -keepclassmembers,allowshrinking,allowobfuscation interface * {
     @retrofit2.http.* <methods>;
 }
@@ -32,5 +33,12 @@
     *** Companion;
 }
 -keepclasseswithmembers class com.example.myapplication.data.dto.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.myapplication.feature.**$$serializer { *; }
+-keepclassmembers class com.example.myapplication.feature.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.myapplication.feature.** {
     kotlinx.serialization.KSerializer serializer(...);
 }

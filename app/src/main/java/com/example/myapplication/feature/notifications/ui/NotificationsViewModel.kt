@@ -1,12 +1,14 @@
-package com.example.myapplication.ui.state
+package com.example.myapplication.feature.notifications.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.core.common.ApiResult
 import com.example.myapplication.core.common.AppConstants
 import com.example.myapplication.core.common.DateTimeUtils
-import com.example.myapplication.data.dto.NotificationResponse
-import com.example.myapplication.data.repository.NotificationRepository
+import com.example.myapplication.core.storage.SessionManager
+import com.example.myapplication.feature.notifications.data.NotificationRepository
+import com.example.myapplication.feature.notifications.data.NotificationResponse
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import javax.inject.Inject
 
 data class NotificationsUiState(
     val items: List<NotificationResponse> = emptyList(),
@@ -34,9 +37,10 @@ data class NotificationsUiState(
     val actionMessage: String? = null
 )
 
-class NotificationsViewModel(
+@HiltViewModel
+class NotificationsViewModel @Inject constructor(
     private val notificationRepository: NotificationRepository,
-    private val onUnreadCountChanged: (Int) -> Unit
+    private val sessionManager: SessionManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NotificationsUiState())
@@ -47,6 +51,13 @@ class NotificationsViewModel(
 
     init {
         load(reset = true)
+        viewModelScope.launch {
+            sessionManager.unreadNotificationsCount.collect { sessionUnread ->
+                if (hasInitialized && sessionUnread > _uiState.value.unreadCount) {
+                    onScreenVisible()
+                }
+            }
+        }
     }
 
     fun onScreenVisible() {
@@ -175,7 +186,7 @@ class NotificationsViewModel(
                     is ApiResult.Success -> {
                         val latestUnread = maxOf(0, unreadRes.data)
                         _uiState.update { it.copy(unreadCount = latestUnread) }
-                        onUnreadCountChanged(latestUnread)
+                        sessionManager.updateUnreadNotificationsCount(latestUnread)
                     }
                     is ApiResult.Error -> Unit
                 }
@@ -205,7 +216,7 @@ class NotificationsViewModel(
                             markingIds = it.markingIds - id
                         )
                     }
-                    onUnreadCountChanged(newUnread)
+                    sessionManager.updateUnreadNotificationsCount(newUnread)
                     if (stateNow.filterTab == 1 && updatedList.isEmpty() && stateNow.hasMore) {
                         load(reset = true, silent = true)
                     }
@@ -245,7 +256,7 @@ class NotificationsViewModel(
                             actionMessage = "Semua notifikasi ditandai sudah dibaca."
                         )
                     }
-                    onUnreadCountChanged(0)
+                    sessionManager.updateUnreadNotificationsCount(0)
                 }
                 is ApiResult.Error -> {
                     _uiState.update { it.copy(isMarkingAll = false, errorMessage = res.error.message) }

@@ -1,11 +1,12 @@
 package com.example.myapplication
 
 import com.example.myapplication.core.network.AuthInterceptor
+import com.example.myapplication.core.network.AuthResponse
 import com.example.myapplication.core.network.TokenAuthenticator
-import com.example.myapplication.core.network.api.AuthRefreshApi
+import com.example.myapplication.core.network.TokenRefresher
 import com.example.myapplication.core.storage.TokenSessionStore
-import com.example.myapplication.data.dto.AuthResponse
-import com.example.myapplication.data.dto.UserResponse
+import com.example.myapplication.core.storage.UserResponse
+import com.example.myapplication.feature.auth.data.AuthRefreshApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -73,14 +74,15 @@ class TokenAuthenticatorTest {
         server.shutdown()
     }
 
-    private fun buildRefreshApi(): AuthRefreshApi {
+    private fun buildRefreshApi(): TokenRefresher {
         val client = OkHttpClient.Builder().build()
-        return Retrofit.Builder()
+        val api = Retrofit.Builder()
             .baseUrl(server.url("/"))
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(AuthRefreshApi::class.java)
+        return TokenRefresher { request -> api.refreshTokenBlocking(request) }
     }
 
     private fun sampleAuthResponse(access: String, refresh: String): AuthResponse = AuthResponse(

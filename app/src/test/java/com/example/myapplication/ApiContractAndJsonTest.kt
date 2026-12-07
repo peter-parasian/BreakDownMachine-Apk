@@ -2,16 +2,16 @@ package com.example.myapplication
 
 import com.example.myapplication.core.common.AppError
 import com.example.myapplication.core.network.ApiErrorParser
-import com.example.myapplication.data.dto.AuthResponse
-import com.example.myapplication.data.dto.BreakdownTrendResponse
-import com.example.myapplication.data.dto.CursorPagedResponse
+import com.example.myapplication.core.network.AuthResponse
+import com.example.myapplication.core.network.CursorPagedResponse
 import com.example.myapplication.data.dto.DamageReportResponse
 import com.example.myapplication.data.dto.KytReportResponse
-import com.example.myapplication.data.dto.MachineStatusResponse
-import com.example.myapplication.data.dto.NotificationResponse
 import com.example.myapplication.data.dto.RepairLogResponse
 import com.example.myapplication.data.dto.RepairScheduleResponse
-import com.example.myapplication.data.dto.UnreadCountResponse
+import com.example.myapplication.feature.dashboard.data.BreakdownTrendResponse
+import com.example.myapplication.feature.dashboard.data.MachineStatusResponse
+import com.example.myapplication.feature.notifications.data.NotificationResponse
+import com.example.myapplication.feature.notifications.data.UnreadCountResponse
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals

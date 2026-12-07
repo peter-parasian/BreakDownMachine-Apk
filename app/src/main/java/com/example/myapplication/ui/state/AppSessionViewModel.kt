@@ -7,9 +7,9 @@ import com.example.myapplication.core.common.NetworkMonitor
 import com.example.myapplication.core.common.UserRoles
 import com.example.myapplication.core.storage.SessionManager
 import com.example.myapplication.core.storage.SessionState
-import com.example.myapplication.data.repository.AuthRepository
-import com.example.myapplication.data.repository.NotificationRepository
 import com.example.myapplication.data.repository.UserRepository
+import com.example.myapplication.feature.auth.data.AuthRepository
+import com.example.myapplication.feature.notifications.data.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -57,8 +57,7 @@ class AppSessionViewModel @Inject constructor(
 
     val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
 
-    private val _unreadNotifications = MutableStateFlow(0)
-    val unreadNotifications: StateFlow<Int> = _unreadNotifications.asStateFlow()
+    val unreadNotifications: StateFlow<Int> = sessionManager.unreadNotificationsCount
 
     private val _unverifiedUsersCount = MutableStateFlow(0)
     val unverifiedUsersCount: StateFlow<Int> = _unverifiedUsersCount.asStateFlow()
@@ -85,7 +84,7 @@ class AppSessionViewModel @Inject constructor(
                     if (userId == null || role == null) {
                         lastAuthenticatedUserId = null
                         hasLoadedNotificationsBaseline = false
-                        _unreadNotifications.value = 0
+                        sessionManager.updateUnreadNotificationsCount(0)
                         _unverifiedUsersCount.value = 0
                     } else {
                         if (lastAuthenticatedUserId != userId) {
@@ -125,9 +124,9 @@ class AppSessionViewModel @Inject constructor(
 
             when (val res = unreadDeferred.await()) {
                 is ApiResult.Success -> {
-                    val previous = _unreadNotifications.value
+                    val previous = unreadNotifications.value
                     val latest = maxOf(0, res.data)
-                    _unreadNotifications.value = latest
+                    sessionManager.updateUnreadNotificationsCount(latest)
                     if (hasLoadedNotificationsBaseline && latest > previous) {
                         _newNotificationEvent.tryEmit(latest)
                     }
@@ -148,7 +147,7 @@ class AppSessionViewModel @Inject constructor(
     }
 
     fun setUnreadCountLocal(count: Int) {
-        _unreadNotifications.value = maxOf(0, count)
+        sessionManager.updateUnreadNotificationsCount(count)
         hasLoadedNotificationsBaseline = true
     }
 

@@ -1,4 +1,4 @@
-package com.example.myapplication.ui.state
+package com.example.myapplication.feature.dashboard.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,15 +7,16 @@ import com.example.myapplication.core.common.AppConstants
 import com.example.myapplication.core.common.DashboardPeriod
 import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.common.SavedExportFile
-import com.example.myapplication.data.repository.DashboardBundle
-import com.example.myapplication.data.repository.DashboardRepository
-import com.example.myapplication.data.repository.WorkflowRepository
+import com.example.myapplication.feature.dashboard.data.DashboardBundle
+import com.example.myapplication.feature.dashboard.data.DashboardRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.temporal.ChronoUnit
+import javax.inject.Inject
 
 data class DashboardUiState(
     val selectedPeriod: DashboardPeriod = DashboardPeriod.LAST_7_DAYS,
@@ -29,9 +30,9 @@ data class DashboardUiState(
     val exportedFile: SavedExportFile? = null
 )
 
-class DashboardViewModel(
-    private val dashboardRepository: DashboardRepository,
-    private val workflowRepository: WorkflowRepository
+@HiltViewModel
+class DashboardViewModel @Inject constructor(
+    private val dashboardRepository: DashboardRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -115,7 +116,7 @@ class DashboardViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true, exportError = null, exportedFile = null) }
-            when (val res = workflowRepository.downloadMaintenanceExcel(start, end)) {
+            when (val res = dashboardRepository.downloadMaintenanceExcel(start, end)) {
                 is ApiResult.Success -> {
                     _uiState.update { it.copy(isExporting = false, exportedFile = res.data) }
                 }

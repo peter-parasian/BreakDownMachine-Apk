@@ -1,4 +1,4 @@
-package com.example.myapplication.data.dto
+package com.example.myapplication.feature.notifications.data
 
 import kotlinx.serialization.Serializable
 

@@ -1,8 +1,6 @@
-package com.example.myapplication.core.network.api
+package com.example.myapplication.feature.notifications.data
 
-import com.example.myapplication.data.dto.CursorPagedResponse
-import com.example.myapplication.data.dto.NotificationResponse
-import com.example.myapplication.data.dto.UnreadCountResponse
+import com.example.myapplication.core.network.CursorPagedResponse
 import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.POST

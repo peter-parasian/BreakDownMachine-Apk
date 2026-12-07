@@ -1,15 +1,17 @@
-package com.example.myapplication.data.repository
+package com.example.myapplication.feature.dashboard.data
 
 import com.example.myapplication.core.common.ApiResult
+import com.example.myapplication.core.common.AppError
 import com.example.myapplication.core.common.DashboardPeriod
+import com.example.myapplication.core.common.ExportFileSaver
+import com.example.myapplication.core.common.SavedExportFile
 import com.example.myapplication.core.common.safeApiCall
-import com.example.myapplication.core.network.api.DashboardApi
-import com.example.myapplication.data.dto.BreakdownByLineResponse
-import com.example.myapplication.data.dto.BreakdownTrendResponse
-import com.example.myapplication.data.dto.MachineStatusResponse
-import com.example.myapplication.data.dto.RepairDurationResponse
+import com.example.myapplication.core.network.ApiErrorParser
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,7 +25,8 @@ data class DashboardBundle(
 
 @Singleton
 class DashboardRepository @Inject constructor(
-    private val dashboardApi: DashboardApi
+    private val dashboardApi: DashboardApi,
+    private val exportFileSaver: ExportFileSaver
 ) {
     suspend fun loadDashboardBundle(
         period: DashboardPeriod,
@@ -54,4 +57,34 @@ class DashboardRepository @Inject constructor(
 
     suspend fun getRepairTotal(period: DashboardPeriod, top: Int): ApiResult<RepairDurationResponse> =
         safeApiCall { dashboardApi.getRepairTotal(period.apiValue, top) }
+
+    suspend fun downloadMaintenanceExcel(
+        startDate: String? = null,
+        endDate: String? = null
+    ): ApiResult<SavedExportFile> = withContext(Dispatchers.IO) {
+        try {
+            val response = dashboardApi.exportMaintenanceExcel(
+                startDate = startDate?.trim()?.takeIf { it.isNotEmpty() },
+                endDate = endDate?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            if (!response.isSuccessful) {
+                val raw = response.errorBody()?.string()
+                return@withContext ApiResult.Error(ApiErrorParser.parseHttpError(response.code(), raw))
+            }
+            val body = response.body()
+                ?: return@withContext ApiResult.Error(AppError.Unknown("File export kosong dari server."))
+
+            val fallbackName = "Laporan_Maintenance.xlsx"
+            val fileName = exportFileSaver.extractFileName(
+                response.headers()["Content-Disposition"],
+                fallbackName
+            )
+            val saved = exportFileSaver.saveExportStream(body, fileName)
+            ApiResult.Success(saved)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            ApiResult.Error(AppError.Unknown(t.localizedMessage ?: "Gagal mengunduh laporan Excel."))
+        }
+    }
 }

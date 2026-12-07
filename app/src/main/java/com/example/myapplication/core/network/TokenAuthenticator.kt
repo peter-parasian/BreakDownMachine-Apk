@@ -1,18 +1,22 @@
 package com.example.myapplication.core.network
 
-import com.example.myapplication.core.network.api.AuthRefreshApi
 import com.example.myapplication.core.storage.TokenSessionStore
 import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
+import retrofit2.Call
 import javax.inject.Inject
 import javax.inject.Singleton
 
+fun interface TokenRefresher {
+    fun refreshTokenBlocking(request: RefreshTokenRequest): Call<AuthResponse>
+}
+
 @Singleton
 class TokenAuthenticator @Inject constructor(
-    private val authRefreshApi: AuthRefreshApi,
+    private val tokenRefresher: TokenRefresher,
     private val tokenStore: TokenSessionStore
 ) : Authenticator {
 
@@ -52,7 +56,7 @@ class TokenAuthenticator @Inject constructor(
                 return null
             }
 
-            val refreshCall = authRefreshApi.refreshTokenBlocking(RefreshTokenRequest(refreshToken))
+            val refreshCall = tokenRefresher.refreshTokenBlocking(RefreshTokenRequest(refreshToken))
             val refreshResponse = runCatching { refreshCall.execute() }.getOrNull() ?: return null
 
             if (refreshResponse.isSuccessful) {

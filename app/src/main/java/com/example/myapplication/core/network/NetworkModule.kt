@@ -1,11 +1,7 @@
 package com.example.myapplication.core.network
 
 import com.example.myapplication.BuildConfig
-import com.example.myapplication.core.network.api.AuthApi
-import com.example.myapplication.core.network.api.AuthRefreshApi
-import com.example.myapplication.core.network.api.DashboardApi
 import com.example.myapplication.core.network.api.MasterApi
-import com.example.myapplication.core.network.api.NotificationApi
 import com.example.myapplication.core.network.api.UserApi
 import com.example.myapplication.core.network.api.WorkflowApi
 import dagger.Module
@@ -144,12 +140,6 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAuthRefreshApi(
-        @RefreshRetrofit refreshRetrofit: Retrofit
-    ): AuthRefreshApi = refreshRetrofit.create(AuthRefreshApi::class.java)
-
-    @Provides
-    @Singleton
     @MainOkHttpClient
     fun provideMainOkHttpClient(
         dns: Dns,
@@ -186,16 +176,6 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAuthApi(@MainRetrofit retrofit: Retrofit): AuthApi =
-        retrofit.create(AuthApi::class.java)
-
-    @Provides
-    @Singleton
-    fun provideDashboardApi(@MainRetrofit retrofit: Retrofit): DashboardApi =
-        retrofit.create(DashboardApi::class.java)
-
-    @Provides
-    @Singleton
     fun provideMasterApi(@MainRetrofit retrofit: Retrofit): MasterApi =
         retrofit.create(MasterApi::class.java)
 
@@ -208,9 +188,4 @@ object NetworkModule {
     @Singleton
     fun provideWorkflowApi(@MainRetrofit retrofit: Retrofit): WorkflowApi =
         retrofit.create(WorkflowApi::class.java)
-
-    @Provides
-    @Singleton
-    fun provideNotificationApi(@MainRetrofit retrofit: Retrofit): NotificationApi =
-        retrofit.create(NotificationApi::class.java)
 }

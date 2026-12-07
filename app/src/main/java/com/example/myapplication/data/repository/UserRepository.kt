@@ -4,17 +4,17 @@ import com.example.myapplication.core.common.ApiResult
 import com.example.myapplication.core.common.AppConstants
 import com.example.myapplication.core.common.safeApiCall
 import com.example.myapplication.core.common.safeApiCallUnit
-import com.example.myapplication.core.network.api.AuthApi
 import com.example.myapplication.core.network.api.UserApi
 import com.example.myapplication.core.storage.SessionManager
 import com.example.myapplication.data.dto.ApproveUserRequest
 import com.example.myapplication.data.dto.CreateTechnicianRequest
 import com.example.myapplication.data.dto.PagedResponse
-import com.example.myapplication.data.dto.RegisterRequest
 import com.example.myapplication.data.dto.TechnicianResponse
 import com.example.myapplication.data.dto.UpdateTechnicianRequest
 import com.example.myapplication.data.dto.UpdateUserProfileRequest
 import com.example.myapplication.data.dto.UserResponse
+import com.example.myapplication.feature.auth.data.AuthApi
+import com.example.myapplication.feature.auth.data.RegisterRequest
 import javax.inject.Inject
 import javax.inject.Singleton
 

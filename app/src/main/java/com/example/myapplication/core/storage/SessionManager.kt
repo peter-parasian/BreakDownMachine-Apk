@@ -29,6 +29,9 @@ class SessionManager @Inject constructor(
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.Initializing)
     val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
+    private val _unreadNotificationsCount = MutableStateFlow(0)
+    val unreadNotificationsCount: StateFlow<Int> = _unreadNotificationsCount.asStateFlow()
+
     val darkThemeFlow: Flow<Boolean> = preferences.darkThemeFlow
     val serverBaseUrlFlow: Flow<String> = preferences.serverBaseUrlFlow
 
@@ -63,7 +66,12 @@ class SessionManager @Inject constructor(
 
     override suspend fun clearSession(noticeMessage: String?) {
         preferences.clearAuthSession()
+        _unreadNotificationsCount.value = 0
         _sessionState.value = SessionState.Unauthenticated(noticeMessage)
+    }
+
+    fun updateUnreadNotificationsCount(count: Int) {
+        _unreadNotificationsCount.value = maxOf(0, count)
     }
 
     suspend fun setDarkTheme(enabled: Boolean) = preferences.setDarkTheme(enabled)

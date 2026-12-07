@@ -1,12 +1,10 @@
-package com.example.myapplication.data.repository
+package com.example.myapplication.feature.notifications.data
 
 import com.example.myapplication.core.common.ApiResult
 import com.example.myapplication.core.common.AppConstants
 import com.example.myapplication.core.common.safeApiCall
 import com.example.myapplication.core.common.safeApiCallUnit
-import com.example.myapplication.core.network.api.NotificationApi
-import com.example.myapplication.data.dto.CursorPagedResponse
-import com.example.myapplication.data.dto.NotificationResponse
+import com.example.myapplication.core.network.CursorPagedResponse
 import javax.inject.Inject
 import javax.inject.Singleton
 
