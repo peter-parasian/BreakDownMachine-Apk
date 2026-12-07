@@ -1,0 +1,36 @@
+# Retrofit & OkHttp
+-keepattributes Signature, InnerClasses, EnclosingMethod, MethodParameters
+-keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
+-keep interface com.example.myapplication.core.network.api.** { *; }
+-keepclassmembers,allowshrinking,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}
+-dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
+-dontwarn javax.annotation.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+
+# Kotlinx Serialization
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.SerializationKt
+-keep,includedescriptorclasses class com.example.myapplication.core.network.**$$serializer { *; }
+-keepclassmembers class com.example.myapplication.core.network.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.myapplication.core.network.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.myapplication.core.storage.**$$serializer { *; }
+-keepclassmembers class com.example.myapplication.core.storage.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.myapplication.core.storage.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.myapplication.data.dto.**$$serializer { *; }
+-keepclassmembers class com.example.myapplication.data.dto.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.myapplication.data.dto.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
