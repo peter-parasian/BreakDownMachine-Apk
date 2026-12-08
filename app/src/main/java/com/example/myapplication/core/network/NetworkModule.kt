@@ -110,6 +110,7 @@ object NetworkModule {
         dns: Dns,
         proxySelector: ProxySelector,
         dynamicBaseUrlInterceptor: DynamicBaseUrlInterceptor,
+        clientTypeInterceptor: ClientTypeInterceptor,
         loggingInterceptor: HttpLoggingInterceptor
     ): OkHttpClient = OkHttpClient.Builder()
         .dns(dns)
@@ -117,6 +118,7 @@ object NetworkModule {
         .connectionPool(ConnectionPool(5, 30, TimeUnit.SECONDS))
         .retryOnConnectionFailure(true)
         .addInterceptor(dynamicBaseUrlInterceptor)
+        .addInterceptor(clientTypeInterceptor)
         .addInterceptor(loggingInterceptor)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -142,6 +144,7 @@ object NetworkModule {
         dns: Dns,
         proxySelector: ProxySelector,
         dynamicBaseUrlInterceptor: DynamicBaseUrlInterceptor,
+        clientTypeInterceptor: ClientTypeInterceptor,
         authInterceptor: AuthInterceptor,
         tokenAuthenticator: TokenAuthenticator,
         loggingInterceptor: HttpLoggingInterceptor
@@ -151,6 +154,7 @@ object NetworkModule {
         .connectionPool(ConnectionPool(5, 30, TimeUnit.SECONDS))
         .retryOnConnectionFailure(true)
         .addInterceptor(dynamicBaseUrlInterceptor)
+        .addInterceptor(clientTypeInterceptor)
         .addInterceptor(authInterceptor)
         .authenticator(tokenAuthenticator)
         .addInterceptor(loggingInterceptor)

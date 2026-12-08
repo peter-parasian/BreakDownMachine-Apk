@@ -42,8 +42,6 @@ fun NotificationsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var selectedNotif by remember { mutableStateOf<NotificationResponse?>(null) }
-    var pickingFrom by remember { mutableStateOf(false) }
-    var pickingTo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.onScreenVisible()
@@ -90,66 +88,22 @@ fun NotificationsScreen(
             }
 
             item {
-                AppSegmentedControl(
-                    options = listOf(
-                        "Semua",
-                        "Belum dibaca (${uiState.unreadCount})",
-                        "Dibaca"
-                    ),
-                    selectedIndex = uiState.filterTab,
-                    onSelect = viewModel::selectFilterTab
-                )
-            }
-
-            item {
-                SectionCard(contentPadding = PaddingValues(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { pickingFrom = true },
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = uiState.dateFrom?.let { "Dari: ${DateTimeUtils.formatApiDate(it)}" } ?: "Dari: Semua",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { pickingTo = true },
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = uiState.dateTo?.let { "Sampai: ${DateTimeUtils.formatApiDate(it)}" } ?: "Sampai: Semua",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                        if (uiState.dateFrom != null || uiState.dateTo != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(
-                                    onClick = viewModel::clearDateRange,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Reset filter tanggal", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppSegmentedControl(
+                        options = listOf(
+                            "Semua",
+                            "Belum dibaca (${uiState.unreadCount})",
+                            "Dibaca"
+                        ),
+                        selectedIndex = uiState.filterTab,
+                        onSelect = viewModel::selectFilterTab
+                    )
+                    if (!uiState.isLoading) {
+                        Text(
+                            text = "Menampilkan ${uiState.items.size} notifikasi",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -403,26 +357,6 @@ fun NotificationsScreen(
                 }
             }
         }
-    }
-
-    if (pickingFrom) {
-        AppDatePickerDialog(
-            initialDate = uiState.dateFrom ?: DateTimeUtils.defaultDateFrom(),
-            onDismiss = { pickingFrom = false },
-            onDateSelected = { selected ->
-                viewModel.setDateRange(selected, uiState.dateTo)
-            }
-        )
-    }
-
-    if (pickingTo) {
-        AppDatePickerDialog(
-            initialDate = uiState.dateTo ?: DateTimeUtils.todayWib(),
-            onDismiss = { pickingTo = false },
-            onDateSelected = { selected ->
-                viewModel.setDateRange(uiState.dateFrom, selected)
-            }
-        )
     }
 }
 

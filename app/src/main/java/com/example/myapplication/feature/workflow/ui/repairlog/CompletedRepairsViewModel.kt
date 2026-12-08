@@ -3,31 +3,27 @@ package com.example.myapplication.feature.workflow.ui.repairlog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.core.common.ApiResult
-import com.example.myapplication.core.common.AppConstants
-import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.feature.workflow.data.RepairLogResponse
 import com.example.myapplication.feature.workflow.data.WorkflowRepository
-import com.example.myapplication.feature.workflow.ui.validateDateRange
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
+data class InProgressRepairItem(
+    val log: RepairLogResponse,
+    val reporterName: String
+)
+
 data class CompletedRepairsUiState(
-    val filterTab: Int = 0,
-    val items: List<RepairLogResponse> = emptyList(),
+    val items: List<InProgressRepairItem> = emptyList(),
     val searchQuery: String = "",
-    val dateFrom: LocalDate = DateTimeUtils.defaultDateFrom(),
-    val dateTo: LocalDate = DateTimeUtils.todayWib(),
-    val hasMore: Boolean = false,
-    val nextCursor: String? = null,
     val isLoading: Boolean = true,
-    val isLoadingMore: Boolean = false,
-    val isSubmitting: Boolean = false,
+    val completingId: Int? = null,
     val errorMessage: String? = null,
     val successMessage: String? = null
 )
@@ -42,105 +38,72 @@ class CompletedRepairsViewModel @Inject constructor(
     private var hasInitialized = false
 
     init {
-        load(reset = true)
+        load()
     }
 
     fun onScreenVisible() {
-        if (hasInitialized && !_uiState.value.isLoading && !_uiState.value.isLoadingMore) {
-            load(reset = true, silent = true)
+        if (hasInitialized && !_uiState.value.isLoading && _uiState.value.completingId == null) {
+            load(silent = true)
         }
-    }
-
-    fun selectTab(tab: Int) {
-        if (_uiState.value.filterTab == tab) return
-        _uiState.update { it.copy(filterTab = tab, errorMessage = null) }
-        load(reset = true)
     }
 
     fun onSearchChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun setDateRange(from: LocalDate, to: LocalDate) {
-        val validation = validateDateRange(from, to)
-        if (validation != null) {
-            _uiState.update { it.copy(errorMessage = validation) }
-            return
-        }
-        _uiState.update { it.copy(dateFrom = from, dateTo = to, errorMessage = null) }
-        load(reset = true)
-    }
-
-    fun load(reset: Boolean = true, silent: Boolean = false) {
-        val s = _uiState.value
-        val cursor = if (reset) null else s.nextCursor
-        if (!reset && (!s.hasMore || s.isLoadingMore)) return
-
-        val isCompletedFilter: Boolean? = when (s.filterTab) {
-            0 -> false
-            1 -> true
-            else -> null
-        }
-
+    fun load(silent: Boolean = false) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoading = reset && !silent,
-                    isLoadingMore = !reset,
+                    isLoading = !silent && it.items.isEmpty(),
                     errorMessage = null
                 )
             }
-            when (val res = workflowRepo.getRepairLogs(
-                cursor = cursor,
-                pageSize = AppConstants.DEFAULT_CURSOR_PAGE_SIZE,
-                isCompleted = isCompletedFilter,
-                dateFrom = DateTimeUtils.formatApiDate(s.dateFrom),
-                dateTo = DateTimeUtils.formatApiDate(s.dateTo)
-            )) {
-                is ApiResult.Success -> {
-                    hasInitialized = true
-                    val combined = if (reset) res.data.items
-                    else (s.items + res.data.items).distinctBy { it.logId }
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            items = combined,
-                            hasMore = res.data.hasMore,
-                            nextCursor = res.data.nextCursor
-                        )
-                    }
+            val logsDef = async { workflowRepo.getAllRepairLogs(isCompleted = false) }
+            val reportsDef = async { workflowRepo.getAllDamageReports() }
+            val logsRes = logsDef.await()
+            val reportsRes = reportsDef.await()
+            hasInitialized = true
+
+            when {
+                logsRes is ApiResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = logsRes.error.message)
                 }
-                is ApiResult.Error -> {
-                    hasInitialized = true
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            errorMessage = res.error.message
-                        )
-                    }
+                reportsRes is ApiResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = reportsRes.error.message)
+                }
+                logsRes is ApiResult.Success && reportsRes is ApiResult.Success -> {
+                    val reportMap = reportsRes.data.associateBy { it.reportId }
+                    val inProgress = logsRes.data
+                        .filter { it.repairCompletionTime == null }
+                        .map { l ->
+                            InProgressRepairItem(
+                                log = l,
+                                reporterName = reportMap[l.reportId]?.reportedByName ?: "-"
+                            )
+                        }
+                    _uiState.update { it.copy(isLoading = false, items = inProgress) }
                 }
             }
         }
     }
 
-    fun completeRepair(logId: Int, onSuccess: () -> Unit) {
+    fun completeRepair(log: RepairLogResponse) {
+        if (_uiState.value.completingId != null) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
-            when (val res = workflowRepo.completeRepairLog(logId)) {
+            _uiState.update { it.copy(completingId = log.logId, errorMessage = null, successMessage = null) }
+            when (val res = workflowRepo.completeRepairLog(log.logId)) {
                 is ApiResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            isSubmitting = false,
-                            successMessage = "Perbaikan selesai dikonfirmasi. Status mesin kembali Operasional."
+                            completingId = null,
+                            successMessage = "Mesin ${log.machineName} kembali berstatus Operasional."
                         )
                     }
-                    onSuccess()
-                    load(reset = true)
+                    load(silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = res.error.message)
+                    it.copy(completingId = null, errorMessage = res.error.message)
                 }
             }
         }

@@ -89,12 +89,12 @@ sealed interface AppNavKey : NavKey {
     @Serializable
     data object KytReviews : AppNavKey {
         override val section: String = "Maintenance"
-        override val title: String = "Dokumen KYT"
+        override val title: String = "Persetujuan KYT"
     }
 
     @Serializable
     data object CompletedRepairs : AppNavKey {
         override val section: String = "Maintenance"
-        override val title: String = "Log Perbaikan"
+        override val title: String = "Perbaikan Selesai"
     }
 }

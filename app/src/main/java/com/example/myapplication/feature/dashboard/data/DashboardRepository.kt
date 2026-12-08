@@ -30,14 +30,16 @@ class DashboardRepository @Inject constructor(
 ) {
     suspend fun loadDashboardBundle(
         period: DashboardPeriod,
-        top: Int = 10
+        byLineTop: Int = 10,
+        repairTechTop: Int = 10,
+        repairTotalTop: Int = 10
     ): ApiResult<DashboardBundle> = safeApiCall {
         coroutineScope {
             val statusDeferred = async { dashboardApi.getMachineStatus() }
             val trendDeferred = async { dashboardApi.getBreakdownTrend(period.apiValue) }
-            val byLineDeferred = async { dashboardApi.getBreakdownByLine(period.apiValue, top) }
-            val techDeferred = async { dashboardApi.getRepairTechnician(period.apiValue, top) }
-            val totalDeferred = async { dashboardApi.getRepairTotal(period.apiValue, top) }
+            val byLineDeferred = async { dashboardApi.getBreakdownByLine(period.apiValue, byLineTop) }
+            val techDeferred = async { dashboardApi.getRepairTechnician(period.apiValue, repairTechTop) }
+            val totalDeferred = async { dashboardApi.getRepairTotal(period.apiValue, repairTotalTop) }
 
             DashboardBundle(
                 machineStatus = statusDeferred.await(),

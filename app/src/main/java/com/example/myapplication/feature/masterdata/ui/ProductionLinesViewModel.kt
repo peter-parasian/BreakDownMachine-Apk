@@ -21,7 +21,6 @@ import javax.inject.Inject
 data class ProductionLinesUiState(
     val items: List<LineResponse> = emptyList(),
     val departments: List<DepartmentResponse> = emptyList(),
-    val filterDepartmentId: Int? = null,
     val page: Int = 1,
     val pageSize: Int = AppConstants.DEFAULT_MASTER_PAGE_SIZE,
     val totalItems: Int = 0,
@@ -69,7 +68,6 @@ class ProductionLinesViewModel @Inject constructor(
             val linesDef = async {
                 masterRepo.getLines(
                     page = _uiState.value.page,
-                    departmentId = _uiState.value.filterDepartmentId,
                     search = _uiState.value.searchQuery
                 )
             }
@@ -107,7 +105,6 @@ class ProductionLinesViewModel @Inject constructor(
             val deptsDef = if (page == 1) async { masterRepo.getAllDepartments() } else null
             val linesRes = masterRepo.getLines(
                 page = page,
-                departmentId = _uiState.value.filterDepartmentId,
                 search = _uiState.value.searchQuery
             )
             val deptsRes = deptsDef?.await()
@@ -143,11 +140,6 @@ class ProductionLinesViewModel @Inject constructor(
             delay(350)
             load(page = 1)
         }
-    }
-
-    fun setDepartmentFilter(departmentId: Int?) {
-        _uiState.update { it.copy(filterDepartmentId = departmentId) }
-        load(page = 1)
     }
 
     fun create(departmentId: Int?, name: String, onSuccess: () -> Unit = {}) {

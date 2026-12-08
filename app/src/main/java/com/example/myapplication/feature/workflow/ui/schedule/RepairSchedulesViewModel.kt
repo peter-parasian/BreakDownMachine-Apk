@@ -3,16 +3,12 @@ package com.example.myapplication.feature.workflow.ui.schedule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.core.common.ApiResult
-import com.example.myapplication.core.common.AppConstants
 import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.common.MachineStatuses
 import com.example.myapplication.feature.workflow.data.DamageReportResponse
-import com.example.myapplication.feature.workflow.data.RepairScheduleResponse
 import com.example.myapplication.feature.workflow.data.WorkflowRepository
-import com.example.myapplication.feature.workflow.ui.validateDateRange
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,18 +19,9 @@ import java.time.LocalTime
 import javax.inject.Inject
 
 data class RepairSchedulesUiState(
-    val activeTab: Int = 0,
-    val reports: List<DamageReportResponse> = emptyList(),
-    val schedules: List<RepairScheduleResponse> = emptyList(),
+    val pendingReports: List<DamageReportResponse> = emptyList(),
     val searchQuery: String = "",
-    val dateFrom: LocalDate = DateTimeUtils.defaultDateFrom(),
-    val dateTo: LocalDate = DateTimeUtils.todayWib(),
-    val reportsHasMore: Boolean = false,
-    val reportsNextCursor: String? = null,
-    val schedulesHasMore: Boolean = false,
-    val schedulesNextCursor: String? = null,
     val isLoading: Boolean = true,
-    val isLoadingMore: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null
@@ -47,155 +34,55 @@ class RepairSchedulesViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(RepairSchedulesUiState())
     val uiState: StateFlow<RepairSchedulesUiState> = _uiState.asStateFlow()
-    private var searchJob: Job? = null
     private var hasInitialized = false
 
     init {
-        loadActiveTab(reset = true)
+        load()
     }
 
     fun onScreenVisible() {
-        if (hasInitialized && !_uiState.value.isLoading && !_uiState.value.isLoadingMore) {
-            loadActiveTab(reset = true, silent = true)
+        if (hasInitialized && !_uiState.value.isLoading && !_uiState.value.isSubmitting) {
+            load(silent = true)
         }
-    }
-
-    fun selectTab(tab: Int) {
-        if (_uiState.value.activeTab == tab) return
-        _uiState.update { it.copy(activeTab = tab, errorMessage = null) }
-        loadActiveTab(reset = true)
     }
 
     fun onSearchChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-        val trimmed = query.trim()
-        if (trimmed.isNotEmpty() && trimmed.length < AppConstants.MIN_SEARCH_LENGTH) return
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            delay(350)
-            loadActiveTab(reset = true)
-        }
     }
 
-    fun setDateRange(from: LocalDate, to: LocalDate) {
-        val err = validateDateRange(from, to)
-        if (err != null) {
-            _uiState.update { it.copy(errorMessage = err) }
-            return
-        }
-        _uiState.update { it.copy(dateFrom = from, dateTo = to, errorMessage = null) }
-        loadActiveTab(reset = true)
-    }
-
-    fun loadActiveTab(reset: Boolean = true, silent: Boolean = false) {
-        if (_uiState.value.activeTab == 0) {
-            loadPendingReports(reset, silent)
-        } else {
-            loadSchedules(reset, silent)
-        }
-    }
-
-    private fun loadPendingReports(reset: Boolean, silent: Boolean) {
-        val s = _uiState.value
-        val startCursor = if (reset) null else s.reportsNextCursor
-        if (!reset && (!s.reportsHasMore || s.isLoadingMore)) return
-
+    fun load(silent: Boolean = false) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoading = reset && !silent,
-                    isLoadingMore = !reset,
+                    isLoading = !silent && it.pendingReports.isEmpty(),
                     errorMessage = null
                 )
             }
-
-            var cursor: String? = startCursor
-            var hasMore = false
-            val collected = mutableListOf<DamageReportResponse>()
-            var pagesFetched = 0
-            val maxAutoPages = if (reset) 5 else 1
-
-            do {
-                when (val res = workflowRepo.getDamageReports(
-                    cursor = cursor,
-                    pageSize = 50,
-                    search = s.searchQuery,
-                    dateFrom = DateTimeUtils.formatApiDate(s.dateFrom),
-                    dateTo = DateTimeUtils.formatApiDate(s.dateTo)
-                )) {
-                    is ApiResult.Success -> {
-                        collected += res.data.items.filter {
-                            it.status != false && it.machineStatus == MachineStatuses.RUSAK
-                        }
-                        cursor = res.data.nextCursor
-                        hasMore = res.data.hasMore
-                        pagesFetched++
-                    }
-                    is ApiResult.Error -> {
-                        hasInitialized = true
-                        _uiState.update {
-                            it.copy(isLoading = false, isLoadingMore = false, errorMessage = res.error.message)
-                        }
-                        return@launch
-                    }
-                }
-            } while (collected.isEmpty() && hasMore && pagesFetched < maxAutoPages && !cursor.isNullOrBlank())
-
+            val reportsDef = async { workflowRepo.getAllDamageReports() }
+            val schedulesDef = async { workflowRepo.getAllRepairSchedules() }
+            val reportsRes = reportsDef.await()
+            val schedulesRes = schedulesDef.await()
             hasInitialized = true
-            val combined = if (reset) collected.distinctBy { it.reportId }
-            else (s.reports + collected).distinctBy { it.reportId }
 
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    isLoadingMore = false,
-                    reports = combined,
-                    reportsHasMore = hasMore,
-                    reportsNextCursor = cursor
-                )
-            }
-        }
-    }
-
-    private fun loadSchedules(reset: Boolean, silent: Boolean) {
-        val s = _uiState.value
-        val cursor = if (reset) null else s.schedulesNextCursor
-        if (!reset && (!s.schedulesHasMore || s.isLoadingMore)) return
-
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoading = reset && !silent,
-                    isLoadingMore = !reset,
-                    errorMessage = null
-                )
-            }
-            when (val res = workflowRepo.getRepairSchedules(
-                cursor = cursor,
-                pageSize = AppConstants.DEFAULT_CURSOR_PAGE_SIZE,
-                search = s.searchQuery,
-                dateFrom = DateTimeUtils.formatApiDate(s.dateFrom),
-                dateTo = DateTimeUtils.formatApiDate(s.dateTo)
-            )) {
-                is ApiResult.Success -> {
-                    hasInitialized = true
-                    val combined = if (reset) res.data.items
-                    else (s.schedules + res.data.items).distinctBy { it.scheduleId }
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            schedules = combined,
-                            schedulesHasMore = res.data.hasMore,
-                            schedulesNextCursor = res.data.nextCursor
-                        )
-                    }
+            when {
+                reportsRes is ApiResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = reportsRes.error.message)
                 }
-                is ApiResult.Error -> {
-                    hasInitialized = true
-                    _uiState.update {
-                        it.copy(isLoading = false, isLoadingMore = false, errorMessage = res.error.message)
+                schedulesRes is ApiResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = schedulesRes.error.message)
+                }
+                reportsRes is ApiResult.Success && schedulesRes is ApiResult.Success -> {
+                    val activeScheduleReportIds = schedulesRes.data
+                        .filter { it.approvalStatus == null || it.approvalStatus == true }
+                        .map { it.reportId }
+                        .toSet()
+
+                    val pending = reportsRes.data.filter { r ->
+                        if (r.machineStatus != MachineStatuses.RUSAK) return@filter false
+                        if (r.status == null) return@filter true
+                        r.status == true && r.reportId !in activeScheduleReportIds
                     }
+                    _uiState.update { it.copy(isLoading = false, pendingReports = pending) }
                 }
             }
         }
@@ -204,16 +91,23 @@ class RepairSchedulesViewModel @Inject constructor(
     fun createSchedule(
         reportId: Int,
         scheduleDate: LocalDate,
-        scheduleTime: LocalTime,
         description: String,
         onSuccess: () -> Unit
     ) {
         val trimmed = description.trim()
-        if (trimmed.length !in 5..1000) {
-            _uiState.update { it.copy(errorMessage = "Deskripsi jadwal perbaikan harus antara 5 sampai 1000 karakter.") }
+        val err = when {
+            scheduleDate.isBefore(DateTimeUtils.todayWib()) ->
+                "Tanggal perbaikan tidak boleh di masa lalu."
+            trimmed.length !in 5..1000 ->
+                "Deskripsi perbaikan harus antara 5 sampai 1000 karakter."
+            else -> null
+        }
+        if (err != null) {
+            _uiState.update { it.copy(errorMessage = err) }
             return
         }
-        val isoUtc = DateTimeUtils.buildScheduleDateUtcIso(scheduleDate, scheduleTime)
+
+        val isoUtc = DateTimeUtils.buildScheduleDateUtcIso(scheduleDate, LocalTime.MIDNIGHT)
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
             when (val res = workflowRepo.createRepairSchedule(reportId, isoUtc, trimmed)) {
@@ -221,14 +115,14 @@ class RepairSchedulesViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            successMessage = "Jadwal perbaikan mesin '${res.data.machineName}' berhasil disimpan."
+                            successMessage = "Jadwal perbaikan telah diteruskan ke Leader Maintenance."
                         )
                     }
                     onSuccess()
-                    loadActiveTab(reset = true)
+                    load(silent = true)
                 }
-                is ApiResult.Error -> {
-                    _uiState.update { it.copy(isSubmitting = false, errorMessage = res.error.message) }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(isSubmitting = false, errorMessage = res.error.message)
                 }
             }
         }
@@ -247,14 +141,14 @@ class RepairSchedulesViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            successMessage = "Laporan ditolak. Mesin kembali Operasional."
+                            successMessage = "Alasan penolakan telah dikirim ke Leader Production."
                         )
                     }
                     onSuccess()
-                    loadActiveTab(reset = true)
+                    load(silent = true)
                 }
-                is ApiResult.Error -> {
-                    _uiState.update { it.copy(isSubmitting = false, errorMessage = res.error.message) }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(isSubmitting = false, errorMessage = res.error.message)
                 }
             }
         }

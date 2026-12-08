@@ -147,11 +147,12 @@ fun AppSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showMinLengthHint: Boolean = true
 ) {
     val ext = LocalExtendedColors.current
     val trimmedLen = value.trim().length
-    val showMinHint = trimmedLen in 1 until AppConstants.MIN_SEARCH_LENGTH
+    val showMinHint = showMinLengthHint && trimmedLen in 1 until AppConstants.MIN_SEARCH_LENGTH
 
     Column(modifier = modifier) {
         OutlinedTextField(

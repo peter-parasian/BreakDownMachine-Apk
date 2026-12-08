@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -18,19 +17,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapplication.core.common.DateTimeUtils
-import com.example.myapplication.core.common.MachineStatuses
 import com.example.myapplication.core.ui.components.*
 import com.example.myapplication.core.ui.theme.LocalExtendedColors
 import com.example.myapplication.feature.workflow.data.CreateKytReportRequest
-import com.example.myapplication.feature.workflow.data.RepairScheduleResponse
-import com.example.myapplication.feature.workflow.ui.DateRangeFilterRow
+import com.example.myapplication.feature.workflow.ui.CardActionButtonsRow
 import com.example.myapplication.feature.workflow.ui.KytFormDialog
 import com.example.myapplication.feature.workflow.ui.RejectReasonDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PendingApprovalsScreen(
-    canApproveOrReject: Boolean,
+    currentUserName: String,
     snackbarHostState: SnackbarHostState,
     contentPadding: PaddingValues,
     viewModel: PendingApprovalsViewModel = hiltViewModel()
@@ -38,8 +35,8 @@ fun PendingApprovalsScreen(
     val ext = LocalExtendedColors.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var kytModalTarget by remember { mutableStateOf<RepairScheduleResponse?>(null) }
-    var rejectTarget by remember { mutableStateOf<RepairScheduleResponse?>(null) }
+    var kytModalTarget by remember { mutableStateOf<ScheduleViewItem?>(null) }
+    var rejectTarget by remember { mutableStateOf<ScheduleViewItem?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.onScreenVisible()
@@ -52,9 +49,19 @@ fun PendingApprovalsScreen(
         }
     }
 
+    val filteredSchedules = remember(uiState.schedules, uiState.searchQuery) {
+        val q = uiState.searchQuery.trim()
+        if (q.isEmpty()) uiState.schedules
+        else uiState.schedules.filter { item ->
+            val s = item.schedule
+            "${s.machineName} ${s.lineName} ${item.reporterName} ${s.description}"
+                .contains(q, ignoreCase = true)
+        }
+    }
+
     PullToRefreshBox(
         isRefreshing = uiState.isLoading && uiState.schedules.isNotEmpty(),
-        onRefresh = { viewModel.loadSchedules(reset = true) },
+        onRefresh = { viewModel.load() },
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
@@ -67,35 +74,24 @@ fun PendingApprovalsScreen(
             item { PageHeader(title = "Jadwal Perbaikan") }
 
             item {
-                AppSegmentedControl(
-                    options = listOf("Menunggu Persetujuan", "Semua Jadwal"),
-                    selectedIndex = uiState.activeTab,
-                    onSelect = viewModel::selectTab
-                )
-            }
-
-            item {
-                SectionCard(contentPadding = PaddingValues(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppSearchField(
-                            value = uiState.searchQuery,
-                            onValueChange = viewModel::onSearchChange,
-                            placeholder = "Cari mesin atau rencana perbaikan..."
-                        )
-                        DateRangeFilterRow(
-                            dateFrom = uiState.dateFrom,
-                            dateTo = uiState.dateTo,
-                            onRangeChange = viewModel::setDateRange
-                        )
-                    }
+                SectionCard(title = "Menunggu Persetujuan", contentPadding = PaddingValues(12.dp)) {
+                    AppSearchField(
+                        value = uiState.searchQuery,
+                        onValueChange = viewModel::onSearchChange,
+                        placeholder = "Cari mesin atau pelapor...",
+                        showMinLengthHint = false
+                    )
                 }
             }
 
-            if (!uiState.errorMessage.isNullOrBlank()) {
+            if (!uiState.errorMessage.isNullOrBlank() &&
+                kytModalTarget == null &&
+                rejectTarget == null
+            ) {
                 item {
                     ErrorBanner(
                         message = uiState.errorMessage!!,
-                        onRetry = viewModel::loadInitial,
+                        onRetry = { viewModel.load() },
                         onDismiss = viewModel::clearMessages
                     )
                 }
@@ -103,45 +99,21 @@ fun PendingApprovalsScreen(
 
             when {
                 uiState.isLoading && uiState.schedules.isEmpty() -> {
-                    item { SectionCard { LoadingStateBox("Memuat jadwal perbaikan...") } }
+                    item { SectionCard { LoadingStateBox("Memuat data...") } }
                 }
-                uiState.schedules.isEmpty() -> {
+                filteredSchedules.isEmpty() -> {
                     item {
                         SectionCard {
                             EmptyStateBox(
                                 icon = Icons.Default.EventAvailable,
-                                title = "Tidak ada jadwal perbaikan",
-                                subtitle = if (uiState.hasMore) {
-                                    "Tidak ada jadwal aktif pada batch terbaru. Muat data lebih lama untuk mencari."
-                                } else {
-                                    "Jadwal dari Manager Production akan tampil di sini."
-                                }
+                                title = "Tidak ada jadwal yang menunggu persetujuan."
                             )
-                        }
-                    }
-                    if (uiState.hasMore) {
-                        item {
-                            SectionCard(contentPadding = PaddingValues(0.dp)) {
-                                LoadMoreFooter(
-                                    hasMore = true,
-                                    isLoadingMore = uiState.isLoadingMore,
-                                    itemCount = uiState.schedules.size,
-                                    itemLabel = "jadwal",
-                                    onLoadMore = { viewModel.loadSchedules(reset = false) }
-                                )
-                            }
                         }
                     }
                 }
                 else -> {
-                    items(uiState.schedules, key = { it.scheduleId }) { item ->
-                        val isKytRejected = item.approvalStatus == true &&
-                                item.machineStatus == MachineStatuses.PEMERIKSAAN &&
-                                !item.hasKytReport
-                        val isActionable =
-                            (item.approvalStatus == null && item.machineStatus == MachineStatuses.PENDING) ||
-                                    isKytRejected
-
+                    items(filteredSchedules, key = { it.schedule.scheduleId }) { item ->
+                        val s = item.schedule
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -152,7 +124,7 @@ fun PendingApprovalsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -160,83 +132,50 @@ fun PendingApprovalsScreen(
                                     verticalAlignment = Alignment.Top
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(item.machineName, style = MaterialTheme.typography.titleSmall)
+                                        Text(s.machineName, style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            "${item.lineName} · ${item.departmentName}",
+                                            s.lineName,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    AppTag(text = DateTimeUtils.formatDateWib(item.scheduleDate))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    AppTag(text = DateTimeUtils.formatDateWib(s.scheduleDate))
                                 }
-                                if (isKytRejected) {
+
+                                if (s.approvalStatus == true) {
                                     StatusBadge("KYT ditolak · ajukan ulang atau tolak jadwal", Tone.Warning)
-                                } else if (!isActionable) {
-                                    val statusLabel = when (item.approvalStatus) {
-                                        false -> "Ditolak" to Tone.Danger
-                                        true -> (item.machineStatus ?: "Disetujui") to Tone.Success
-                                        null -> "Menunggu" to Tone.Warning
-                                    }
-                                    StatusBadge(statusLabel.first, statusLabel.second)
                                 }
-                                Text("Rencana: ${item.description}", style = MaterialTheme.typography.bodySmall)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "Penjadwal: ${item.createdByName}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (canApproveOrReject && isActionable) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
-                                                onClick = { kytModalTarget = item },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.CheckCircle,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                                Text("Buat KYT", style = MaterialTheme.typography.bodySmall)
-                                            }
-                                            OutlinedButton(
-                                                onClick = { rejectTarget = item },
-                                                shape = RoundedCornerShape(8.dp),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                                                colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = MaterialTheme.colorScheme.error
-                                                ),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Close,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Tolak", style = MaterialTheme.typography.bodySmall)
-                                            }
-                                        }
+
+                                Text(
+                                    "Kerusakan: ${item.damageDescription}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "Rencana Perbaikan: ${s.description}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Pelapor: ${item.reporterName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                CardActionButtonsRow(
+                                    primaryLabel = "Setuju",
+                                    primaryIcon = Icons.Default.CheckCircle,
+                                    onPrimaryClick = {
+                                        viewModel.clearMessages()
+                                        viewModel.loadTechniciansForDepartment(s.departmentId)
+                                        kytModalTarget = item
+                                    },
+                                    rejectLabel = "Tolak",
+                                    onRejectClick = {
+                                        viewModel.clearMessages()
+                                        rejectTarget = item
                                     }
-                                }
-                            }
-                        }
-                    }
-                    if (uiState.hasMore) {
-                        item {
-                            SectionCard(contentPadding = PaddingValues(0.dp)) {
-                                LoadMoreFooter(
-                                    hasMore = uiState.hasMore,
-                                    isLoadingMore = uiState.isLoadingMore,
-                                    itemCount = uiState.schedules.size,
-                                    itemLabel = "jadwal",
-                                    onLoadMore = { viewModel.loadSchedules(reset = false) }
                                 )
                             }
                         }
@@ -246,15 +185,26 @@ fun PendingApprovalsScreen(
         }
     }
 
-    kytModalTarget?.let { sched ->
+    kytModalTarget?.let { target ->
+        val sched = target.schedule
         KytFormDialog(
-            title = "Form KYT: ${sched.machineName}",
-            subtitle = "Lini: ${sched.lineName} · Jadwal: ${DateTimeUtils.formatDateTimeWib(sched.scheduleDate)}",
+            machineName = sched.machineName,
+            lineName = sched.lineName,
+            departmentName = sched.departmentName,
+            reporterName = target.reporterName,
+            fillerName = currentUserName,
+            damageDescription = target.damageDescription,
             technicians = uiState.technicians,
-            initialKyt = null,
+            isLoadingTechnicians = uiState.isLoadingTechnicians,
+            errorMessage = uiState.errorMessage,
+            onClearError = viewModel::clearMessages,
             isSubmitting = uiState.isSubmitting,
-            submitLabel = "Kirim Laporan KYT",
-            onDismiss = { if (!uiState.isSubmitting) kytModalTarget = null },
+            onDismiss = {
+                if (!uiState.isSubmitting) {
+                    viewModel.clearMessages()
+                    kytModalTarget = null
+                }
+            },
             onSubmit = { form ->
                 val req = CreateKytReportRequest(
                     scheduleId = sched.scheduleId,
@@ -269,7 +219,7 @@ fun PendingApprovalsScreen(
                     confirmPrediction = form.confirmPrediction,
                     confirmControl = form.confirmControl,
                     analysis = form.analysis,
-                    description = form.description.takeIf { it.isNotBlank() },
+                    description = sched.description,
                     action = form.action,
                     technicianIds = form.technicianIds
                 )
@@ -278,15 +228,24 @@ fun PendingApprovalsScreen(
         )
     }
 
-    rejectTarget?.let { item ->
+    rejectTarget?.let { target ->
+        val sched = target.schedule
         RejectReasonDialog(
-            title = "Tolak Jadwal: ${item.machineName}",
-            subtitle = "Dijadwalkan oleh ${item.createdByName}",
+            title = "Tolak Jadwal: ${sched.machineName}",
+            subtitle = "Dijadwalkan oleh ${sched.createdByName.ifBlank { target.reporterName }}",
+            placeholder = "Alasan jadwal ditolak (minimal 3 karakter)...",
             submitLabel = "Tolak Jadwal",
+            errorMessage = uiState.errorMessage,
+            onClearError = viewModel::clearMessages,
             isSubmitting = uiState.isSubmitting,
-            onDismiss = { if (!uiState.isSubmitting) rejectTarget = null },
+            onDismiss = {
+                if (!uiState.isSubmitting) {
+                    viewModel.clearMessages()
+                    rejectTarget = null
+                }
+            },
             onSubmit = { reason ->
-                viewModel.rejectSchedule(item.scheduleId, reason) { rejectTarget = null }
+                viewModel.rejectSchedule(sched.scheduleId, reason) { rejectTarget = null }
             }
         )
     }

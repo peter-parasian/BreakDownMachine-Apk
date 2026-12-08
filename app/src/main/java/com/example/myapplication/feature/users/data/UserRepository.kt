@@ -45,6 +45,22 @@ class UserRepository @Inject constructor(
         )
     }
 
+    suspend fun getAllUsers(): ApiResult<List<UserResponse>> = safeApiCall {
+        val all = mutableListOf<UserResponse>()
+        var page = 1
+        while (page <= 1000) {
+            val response = userApi.getUsers(
+                page = page,
+                pageSize = AppConstants.MAX_DROPDOWN_PAGE_SIZE,
+                search = null
+            )
+            all += response.items
+            if (page >= response.totalPages || response.items.isEmpty()) break
+            page++
+        }
+        all.distinctBy { it.id }
+    }
+
     suspend fun getUnverifiedCount(): ApiResult<Int> = safeApiCall {
         userApi.getUsers(page = 1, pageSize = 1, isVerified = false).totalItems
     }

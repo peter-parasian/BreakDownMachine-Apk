@@ -131,6 +131,7 @@ class RegisterViewModel @Inject constructor(
             s.roleCode == UserRoles.LEADER_PRODUCTION && s.selectedLine == null ->
                 "Lini produksi wajib dipilih untuk peran Leader Production."
             s.password.length < 8 -> "Password minimal 8 karakter."
+            s.password.length > 100 -> "Password maksimal 100 karakter."
             !passwordRegex.matches(s.password) -> "Password wajib mengandung huruf besar, huruf kecil, dan angka."
             else -> null
         }

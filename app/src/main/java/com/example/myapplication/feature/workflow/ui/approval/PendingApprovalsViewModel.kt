@@ -3,38 +3,32 @@ package com.example.myapplication.feature.workflow.ui.approval
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.core.common.ApiResult
-import com.example.myapplication.core.common.AppConstants
-import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.common.MachineStatuses
 import com.example.myapplication.feature.workflow.data.CreateKytReportRequest
 import com.example.myapplication.feature.workflow.data.KytTechnicianResponse
 import com.example.myapplication.feature.workflow.data.RepairScheduleResponse
 import com.example.myapplication.feature.workflow.data.WorkflowRepository
-import com.example.myapplication.feature.workflow.ui.validateDateRange
-import com.example.myapplication.feature.workflow.ui.validateKytFields
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
+data class ScheduleViewItem(
+    val schedule: RepairScheduleResponse,
+    val damageDescription: String,
+    val reporterName: String
+)
+
 data class PendingApprovalsUiState(
-    val activeTab: Int = 0,
-    val schedules: List<RepairScheduleResponse> = emptyList(),
+    val schedules: List<ScheduleViewItem> = emptyList(),
     val technicians: List<KytTechnicianResponse> = emptyList(),
+    val isLoadingTechnicians: Boolean = false,
     val searchQuery: String = "",
-    val dateFrom: LocalDate = DateTimeUtils.defaultDateFrom(),
-    val dateTo: LocalDate = DateTimeUtils.todayWib(),
-    val hasMore: Boolean = false,
-    val nextCursor: String? = null,
     val isLoading: Boolean = true,
-    val isLoadingMore: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null
@@ -47,159 +41,86 @@ class PendingApprovalsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(PendingApprovalsUiState())
     val uiState: StateFlow<PendingApprovalsUiState> = _uiState.asStateFlow()
-    private var searchJob: Job? = null
     private var hasInitialized = false
 
     init {
-        loadInitial()
+        load()
     }
 
     fun onScreenVisible() {
-        if (hasInitialized && !_uiState.value.isLoading && !_uiState.value.isLoadingMore) {
-            viewModelScope.launch {
-                val techRes = workflowRepo.getAllTechnicians()
-                if (techRes is ApiResult.Success) {
-                    _uiState.update { it.copy(technicians = techRes.data) }
-                }
-                fetchSchedulePages(reset = true, silent = true)
-            }
+        if (hasInitialized && !_uiState.value.isLoading && !_uiState.value.isSubmitting) {
+            load(silent = true)
         }
-    }
-
-    fun loadInitial() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val techDef = async { workflowRepo.getAllTechnicians() }
-            val techs = (techDef.await() as? ApiResult.Success)?.data ?: _uiState.value.technicians
-            _uiState.update { it.copy(technicians = techs) }
-            fetchSchedulePages(reset = true, silent = false)
-        }
-    }
-
-    fun selectTab(tab: Int) {
-        if (_uiState.value.activeTab == tab) return
-        _uiState.update { it.copy(activeTab = tab, errorMessage = null) }
-        loadSchedules(reset = true)
     }
 
     fun onSearchChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-        val trimmed = query.trim()
-        if (trimmed.isNotEmpty() && trimmed.length < AppConstants.MIN_SEARCH_LENGTH) return
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            delay(350)
-            loadSchedules(reset = true)
-        }
     }
 
-    fun setDateRange(from: LocalDate, to: LocalDate) {
-        val validation = validateDateRange(from, to)
-        if (validation != null) {
-            _uiState.update { it.copy(errorMessage = validation) }
-            return
-        }
-        _uiState.update { it.copy(dateFrom = from, dateTo = to, errorMessage = null) }
-        loadSchedules(reset = true)
-    }
-
-    fun loadSchedules(reset: Boolean = true, silent: Boolean = false) {
+    fun load(silent: Boolean = false) {
         viewModelScope.launch {
-            fetchSchedulePages(reset = reset, silent = silent)
+            _uiState.update {
+                it.copy(
+                    isLoading = !silent && it.schedules.isEmpty(),
+                    errorMessage = null
+                )
+            }
+            val schedulesDef = async { workflowRepo.getAllRepairSchedules() }
+            val reportsDef = async { workflowRepo.getAllDamageReports() }
+            val schedulesRes = schedulesDef.await()
+            val reportsRes = reportsDef.await()
+            hasInitialized = true
+
+            when {
+                schedulesRes is ApiResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = schedulesRes.error.message)
+                }
+                reportsRes is ApiResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = reportsRes.error.message)
+                }
+                schedulesRes is ApiResult.Success && reportsRes is ApiResult.Success -> {
+                    val reportMap = reportsRes.data.associateBy { it.reportId }
+                    val pending = schedulesRes.data
+                        .filter { s ->
+                            if (s.hasKytReport) return@filter false
+                            val isInitialPending =
+                                s.approvalStatus == null && s.machineStatus == MachineStatuses.PENDING
+                            val isRejectedKytResubmit =
+                                s.approvalStatus == true && s.machineStatus == MachineStatuses.PEMERIKSAAN
+                            isInitialPending || isRejectedKytResubmit
+                        }
+                        .map { s ->
+                            val rep = reportMap[s.reportId]
+                            ScheduleViewItem(
+                                schedule = s,
+                                damageDescription = rep?.description ?: "-",
+                                reporterName = rep?.reportedByName ?: s.createdByName
+                            )
+                        }
+                    _uiState.update { it.copy(isLoading = false, schedules = pending) }
+                }
+            }
         }
     }
 
-    private suspend fun fetchSchedulePages(reset: Boolean, silent: Boolean) {
-        val s = _uiState.value
-        val startCursor = if (reset) null else s.nextCursor
-        if (!reset && (!s.hasMore || s.isLoadingMore)) return
-
-        _uiState.update {
-            it.copy(
-                isLoading = reset && !silent,
-                isLoadingMore = !reset,
-                errorMessage = null
-            )
-        }
-
-        var cursor: String? = startCursor
-        var hasMore = false
-        val collected = mutableListOf<RepairScheduleResponse>()
-        var pagesFetched = 0
-        val maxAutoPages = if (reset && s.activeTab == 0) 5 else 1
-
-        do {
-            when (val res = workflowRepo.getRepairSchedules(
-                cursor = cursor,
-                pageSize = 50,
-                search = s.searchQuery,
-                dateFrom = DateTimeUtils.formatApiDate(s.dateFrom),
-                dateTo = DateTimeUtils.formatApiDate(s.dateTo)
-            )) {
+    fun loadTechniciansForDepartment(departmentId: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingTechnicians = true, technicians = emptyList()) }
+            when (val res = workflowRepo.getAllTechnicians(departmentId)) {
                 is ApiResult.Success -> {
-                    collected += filterSchedules(res.data.items, s.activeTab)
-                    cursor = res.data.nextCursor
-                    hasMore = res.data.hasMore
-                    pagesFetched++
-                }
-                is ApiResult.Error -> {
-                    hasInitialized = true
+                    val filtered = res.data.filter { it.departmentId == departmentId }
                     _uiState.update {
-                        it.copy(isLoading = false, isLoadingMore = false, errorMessage = res.error.message)
+                        it.copy(isLoadingTechnicians = false, technicians = filtered)
                     }
-                    return
+                }
+                is ApiResult.Error -> _uiState.update {
+                    it.copy(isLoadingTechnicians = false, errorMessage = res.error.message)
                 }
             }
-        } while (collected.isEmpty() && hasMore && pagesFetched < maxAutoPages && !cursor.isNullOrBlank())
-
-        hasInitialized = true
-        val combined = if (reset) collected.distinctBy { it.scheduleId }
-        else (s.schedules + collected).distinctBy { it.scheduleId }
-
-        _uiState.update {
-            it.copy(
-                isLoading = false,
-                isLoadingMore = false,
-                schedules = combined,
-                hasMore = hasMore,
-                nextCursor = cursor
-            )
-        }
-    }
-
-    private fun filterSchedules(items: List<RepairScheduleResponse>, tab: Int): List<RepairScheduleResponse> {
-        return if (tab == 0) {
-            items.filter { schedule ->
-                (schedule.approvalStatus == null && schedule.machineStatus == MachineStatuses.PENDING) ||
-                        (schedule.approvalStatus == true &&
-                                schedule.machineStatus == MachineStatuses.PEMERIKSAAN &&
-                                !schedule.hasKytReport)
-            }
-        } else {
-            items
         }
     }
 
     fun submitKyt(request: CreateKytReportRequest, onSuccess: () -> Unit) {
-        val validationError = validateKytFields(
-            technicianIds = request.technicianIds,
-            analysis = request.analysis,
-            action = request.action,
-            prepareProcess = request.prepareProcess,
-            preparePrediction = request.preparePrediction,
-            prepareControl = request.prepareControl,
-            mainProcess = request.mainProcess,
-            mainPrediction = request.mainPrediction,
-            mainControl = request.mainControl,
-            confirmProcess = request.confirmProcess,
-            confirmPrediction = request.confirmPrediction,
-            confirmControl = request.confirmControl
-        )
-        if (validationError != null) {
-            _uiState.update { it.copy(errorMessage = validationError) }
-            return
-        }
-
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
             when (val res = workflowRepo.createKytReport(request)) {
@@ -207,11 +128,11 @@ class PendingApprovalsViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            successMessage = "Form KYT untuk '${res.data.machineName}' berhasil dikirim."
+                            successMessage = "Dokumen KYT berhasil diajukan ke Manager Maintenance untuk disetujui."
                         )
                     }
                     onSuccess()
-                    loadSchedules(reset = true)
+                    load(silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = res.error.message)
@@ -233,11 +154,11 @@ class PendingApprovalsViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            successMessage = "Jadwal ditolak. Status mesin kembali Rusak."
+                            successMessage = "Alasan penolakan telah dikirim ke Manager Production."
                         )
                     }
                     onSuccess()
-                    loadSchedules(reset = true)
+                    load(silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = res.error.message)

@@ -23,7 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapplication.core.common.MachineStatuses
 import com.example.myapplication.core.ui.components.*
 import com.example.myapplication.core.ui.theme.LocalExtendedColors
-import com.example.myapplication.feature.masterdata.data.LineResponse
 import com.example.myapplication.feature.masterdata.data.MachineAssignmentRequest
 import com.example.myapplication.feature.masterdata.data.MachineResponse
 
@@ -38,9 +37,7 @@ fun MachinesScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var newName by remember { mutableStateOf("") }
-    var newStatus by remember { mutableStateOf(MachineStatuses.OPERASIONAL) }
-    var selectedLines by remember { mutableStateOf<List<LineResponse>>(emptyList()) }
-    var linePickLabel by remember { mutableStateOf("") }
+    var selectedLineLabel by remember { mutableStateOf("") }
     var editingMachine by remember { mutableStateOf<MachineResponse?>(null) }
     var deletingMachine by remember { mutableStateOf<MachineResponse?>(null) }
 
@@ -102,62 +99,21 @@ fun MachinesScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     AppDropdownField(
-                        label = "Status Awal",
-                        selectedValue = newStatus,
-                        options = MachineStatuses.allStatuses,
-                        onSelect = { newStatus = it },
+                        label = "Lini Produksi",
+                        selectedValue = selectedLineLabel,
+                        options = lineOptionsMap.keys.toList(),
+                        onSelect = { selectedLineLabel = it },
+                        placeholder = "Pilih lini produksi",
                         enabled = !uiState.isSubmitting
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        "Penempatan Lini Produksi",
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                        AppDropdownField(
-                            selectedValue = linePickLabel,
-                            options = lineOptionsMap.keys.toList(),
-                            onSelect = { linePickLabel = it },
-                            placeholder = "Pilih lini...",
-                            enabled = !uiState.isSubmitting,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                val line = lineOptionsMap[linePickLabel]
-                                if (line != null && selectedLines.none { it.id == line.id }) {
-                                    selectedLines = selectedLines + line
-                                    linePickLabel = ""
-                                }
-                            },
-                            enabled = !uiState.isSubmitting && linePickLabel.isNotBlank(),
-                            shape = RoundedCornerShape(8.dp)
-                        ) { Text("Tambah") }
-                    }
-                    if (selectedLines.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            selectedLines.forEach { ln ->
-                                RemovableTag(
-                                    text = "${ln.name} (${ln.departmentName})",
-                                    onRemove = { selectedLines = selectedLines.filterNot { it.id == ln.id } }
-                                )
-                            }
-                        }
-                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Button(
                             onClick = {
-                                viewModel.create(newName, newStatus, selectedLines) {
+                                val line = lineOptionsMap[selectedLineLabel]
+                                viewModel.create(newName, MachineStatuses.OPERASIONAL, listOfNotNull(line)) {
                                     newName = ""
-                                    newStatus = MachineStatuses.OPERASIONAL
-                                    selectedLines = emptyList()
-                                    linePickLabel = ""
+                                    selectedLineLabel = ""
                                 }
                             },
                             enabled = !uiState.isSubmitting,

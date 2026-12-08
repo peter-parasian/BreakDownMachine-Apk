@@ -127,25 +127,11 @@ fun ProductionLinesScreen(
 
             item {
                 SectionCard(title = "Daftar Lini Produksi", contentPadding = PaddingValues(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val filterLabel = uiState.departments
-                            .firstOrNull { it.id == uiState.filterDepartmentId }?.name
-                            ?: "Semua unit bisnis"
-                        AppDropdownField(
-                            selectedValue = filterLabel,
-                            options = listOf("Semua unit bisnis") + uiState.departments.map { it.name },
-                            onSelect = { selected ->
-                                val id = if (selected == "Semua unit bisnis") null
-                                else uiState.departments.firstOrNull { it.name == selected }?.id
-                                viewModel.setDepartmentFilter(id)
-                            }
-                        )
-                        AppSearchField(
-                            value = uiState.searchQuery,
-                            onValueChange = viewModel::onSearchChange,
-                            placeholder = "Cari lini atau unit bisnis..."
-                        )
-                    }
+                    AppSearchField(
+                        value = uiState.searchQuery,
+                        onValueChange = viewModel::onSearchChange,
+                        placeholder = "Cari lini atau divisi..."
+                    )
                 }
             }
 

@@ -12,29 +12,24 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapplication.core.common.DateTimeUtils
-import com.example.myapplication.core.common.MachineStatuses
 import com.example.myapplication.core.ui.components.*
 import com.example.myapplication.core.ui.theme.LocalExtendedColors
-import com.example.myapplication.feature.workflow.data.RepairLogResponse
-import com.example.myapplication.feature.workflow.ui.DateRangeFilterRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompletedRepairsScreen(
-    canComplete: Boolean,
     snackbarHostState: SnackbarHostState,
     contentPadding: PaddingValues,
     viewModel: CompletedRepairsViewModel = hiltViewModel()
 ) {
     val ext = LocalExtendedColors.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    var completeTarget by remember { mutableStateOf<RepairLogResponse?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.onScreenVisible()
@@ -51,15 +46,14 @@ fun CompletedRepairsScreen(
         val q = uiState.searchQuery.trim()
         if (q.isEmpty()) uiState.items
         else uiState.items.filter {
-            it.machineName.contains(q, ignoreCase = true) ||
-                    it.lineName.contains(q, ignoreCase = true) ||
-                    it.departmentName.contains(q, ignoreCase = true)
+            "${it.log.machineName} ${it.log.lineName} ${it.reporterName}"
+                .contains(q, ignoreCase = true)
         }
     }
 
     PullToRefreshBox(
         isRefreshing = uiState.isLoading && uiState.items.isNotEmpty(),
-        onRefresh = { viewModel.load(reset = true) },
+        onRefresh = { viewModel.load() },
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
@@ -69,30 +63,16 @@ fun CompletedRepairsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { PageHeader(title = if (canComplete) "Perbaikan Selesai" else "Log Perbaikan") }
+            item { PageHeader(title = "Perbaikan Selesai") }
 
             item {
-                AppSegmentedControl(
-                    options = listOf("Dalam Perbaikan", "Selesai", "Semua"),
-                    selectedIndex = uiState.filterTab,
-                    onSelect = viewModel::selectTab
-                )
-            }
-
-            item {
-                SectionCard(contentPadding = PaddingValues(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppSearchField(
-                            value = uiState.searchQuery,
-                            onValueChange = viewModel::onSearchChange,
-                            placeholder = "Filter mesin atau lini..."
-                        )
-                        DateRangeFilterRow(
-                            dateFrom = uiState.dateFrom,
-                            dateTo = uiState.dateTo,
-                            onRangeChange = viewModel::setDateRange
-                        )
-                    }
+                SectionCard(title = "Menunggu Penyelesaian", contentPadding = PaddingValues(12.dp)) {
+                    AppSearchField(
+                        value = uiState.searchQuery,
+                        onValueChange = viewModel::onSearchChange,
+                        placeholder = "Cari mesin atau pelapor...",
+                        showMinLengthHint = false
+                    )
                 }
             }
 
@@ -100,7 +80,7 @@ fun CompletedRepairsScreen(
                 item {
                     ErrorBanner(
                         message = uiState.errorMessage!!,
-                        onRetry = { viewModel.load(reset = true) },
+                        onRetry = { viewModel.load() },
                         onDismiss = viewModel::clearMessages
                     )
                 }
@@ -108,44 +88,22 @@ fun CompletedRepairsScreen(
 
             when {
                 uiState.isLoading && uiState.items.isEmpty() -> {
-                    item { SectionCard { LoadingStateBox("Memuat log perbaikan...") } }
+                    item { SectionCard { LoadingStateBox("Memuat data...") } }
                 }
                 filteredItems.isEmpty() -> {
                     item {
                         SectionCard {
                             EmptyStateBox(
                                 icon = Icons.Default.Handyman,
-                                title = "Tidak ada log perbaikan",
-                                subtitle = if (uiState.hasMore) {
-                                    "Tidak ada data cocok pada batch termuat. Muat data lebih lama untuk mencari."
-                                } else {
-                                    "Log perbaikan aktif atau selesai dalam rentang tanggal akan muncul di sini."
-                                }
+                                title = "Tidak ada perbaikan yang menunggu penyelesaian."
                             )
-                        }
-                    }
-                    if (uiState.hasMore) {
-                        item {
-                            SectionCard(contentPadding = PaddingValues(0.dp)) {
-                                LoadMoreFooter(
-                                    hasMore = true,
-                                    isLoadingMore = uiState.isLoadingMore,
-                                    itemCount = uiState.items.size,
-                                    itemLabel = "perbaikan",
-                                    onLoadMore = { viewModel.load(reset = false) }
-                                )
-                            }
                         }
                     }
                 }
                 else -> {
-                    items(filteredItems, key = { it.logId }) { item ->
-                        val isCompleted = item.repairCompletionTime != null
-                        val canClickComplete = canComplete &&
-                                !isCompleted &&
-                                item.kytApprovalTime != null &&
-                                item.machineStatus == MachineStatuses.PERBAIKAN
-
+                    items(filteredItems, key = { it.log.logId }) { item ->
+                        val log = item.log
+                        val isBusy = uiState.completingId == log.logId
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -156,7 +114,7 @@ fun CompletedRepairsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -164,28 +122,36 @@ fun CompletedRepairsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(item.machineName, style = MaterialTheme.typography.titleSmall)
+                                        Text(log.machineName, style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            "${item.lineName} · ${item.departmentName}",
+                                            log.lineName,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    if (canClickComplete) {
-                                        Button(
-                                            onClick = { completeTarget = item },
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("Selesai", style = MaterialTheme.typography.bodySmall)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { viewModel.completeRepair(log) },
+                                        enabled = uiState.completingId == null,
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                    ) {
+                                        if (isBusy) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = Color.White
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
                                         }
-                                    } else {
-                                        StatusBadge(
-                                            status = if (isCompleted) "Selesai" else (item.machineStatus ?: "Aktif"),
-                                            toneOverride = if (isCompleted) Tone.Success else Tone.Warning
-                                        )
+                                        Text(if (isBusy) "Memproses..." else "Selesai", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
+                                Text(
+                                    "Pelapor: ${item.reporterName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -195,9 +161,9 @@ fun CompletedRepairsScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    if (item.kytApprovalTime != null) {
+                                    if (log.kytApprovalTime != null) {
                                         Text(
-                                            text = DateTimeUtils.formatDateTimeWib(item.kytApprovalTime),
+                                            text = DateTimeUtils.formatDateTimeWib(log.kytApprovalTime),
                                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                             fontWeight = FontWeight.Medium
                                         )
@@ -205,52 +171,11 @@ fun CompletedRepairsScreen(
                                         StatusBadge("Belum Disetujui")
                                     }
                                 }
-                                if (item.repairCompletionTime != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            "Selesai Perbaikan:",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = DateTimeUtils.formatDateTimeWib(item.repairCompletionTime),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (uiState.hasMore) {
-                        item {
-                            SectionCard(contentPadding = PaddingValues(0.dp)) {
-                                LoadMoreFooter(
-                                    hasMore = uiState.hasMore,
-                                    isLoadingMore = uiState.isLoadingMore,
-                                    itemCount = uiState.items.size,
-                                    itemLabel = "perbaikan",
-                                    onLoadMore = { viewModel.load(reset = false) }
-                                )
                             }
                         }
                     }
                 }
             }
         }
-    }
-
-    completeTarget?.let { log ->
-        ConfirmActionDialog(
-            title = "Konfirmasi Selesai Perbaikan",
-            message = "Apakah perbaikan mesin '${log.machineName}' sudah tuntas dan aman dioperasikan kembali?",
-            confirmLabel = "Ya, Selesai",
-            isLoading = uiState.isSubmitting,
-            onDismiss = { completeTarget = null },
-            onConfirm = { viewModel.completeRepair(log.logId) { completeTarget = null } }
-        )
     }
 }

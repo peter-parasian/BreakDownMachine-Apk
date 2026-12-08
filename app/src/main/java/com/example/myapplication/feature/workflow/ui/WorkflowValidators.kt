@@ -1,19 +1,5 @@
 package com.example.myapplication.feature.workflow.ui
 
-import com.example.myapplication.core.common.AppConstants
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-
-internal fun validateDateRange(from: LocalDate, to: LocalDate): String? {
-    val totalDays = ChronoUnit.DAYS.between(from, to) + 1
-    return when {
-        from.isAfter(to) -> "Tanggal mulai tidak boleh melebihi tanggal akhir."
-        totalDays > AppConstants.MAX_LIST_RANGE_DAYS ->
-            "Rentang tanggal maksimal adalah ${AppConstants.MAX_LIST_RANGE_DAYS} hari."
-        else -> null
-    }
-}
-
 internal fun validateKytFields(
     technicianIds: List<Int>,
     analysis: String,

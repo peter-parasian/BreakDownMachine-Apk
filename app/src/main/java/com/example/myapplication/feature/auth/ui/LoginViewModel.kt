@@ -46,7 +46,9 @@ class LoginViewModel @Inject constructor(
         val trimmedUser = current.userName.trim()
         val validationError = when {
             trimmedUser.isEmpty() -> "Username wajib diisi."
+            trimmedUser.length > 50 -> "Username maksimal 50 karakter."
             current.password.isEmpty() -> "Password wajib diisi."
+            current.password.length > 100 -> "Password maksimal 100 karakter."
             else -> null
         }
 

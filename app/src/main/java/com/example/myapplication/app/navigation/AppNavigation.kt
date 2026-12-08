@@ -35,7 +35,6 @@ import androidx.navigation3.ui.NavDisplay
 import com.example.myapplication.app.AppSessionViewModel
 import com.example.myapplication.app.ProfileUpdateState
 import com.example.myapplication.app.shell.AppShell
-import com.example.myapplication.core.common.UserRoles
 import com.example.myapplication.core.storage.SessionState
 import com.example.myapplication.core.storage.UserResponse
 import com.example.myapplication.core.ui.components.AppLogo
@@ -313,24 +312,31 @@ private fun AuthenticatedNavigation(
                 }
 
                 entry<AppNavKey.Notifications> {
-                    NotificationsScreen(
-                        canOpenTarget = { notif ->
-                            RolePermissions.resolveNotificationTarget(
-                                type = notif.type,
-                                referenceType = notif.referenceType,
-                                userRole = user.role
-                            ) != null
-                        },
-                        onOpenTarget = { notif ->
-                            RolePermissions.resolveNotificationTarget(
-                                type = notif.type,
-                                referenceType = notif.referenceType,
-                                userRole = user.role
-                            )?.let(::navigateTo)
-                        },
-                        snackbarHostState = snackbarHostState,
-                        contentPadding = innerPadding
-                    )
+                    if (RolePermissions.canViewNotifications(user.role)) {
+                        NotificationsScreen(
+                            canOpenTarget = { notif ->
+                                RolePermissions.resolveNotificationTarget(
+                                    type = notif.type,
+                                    referenceType = notif.referenceType,
+                                    userRole = user.role
+                                ) != null
+                            },
+                            onOpenTarget = { notif ->
+                                RolePermissions.resolveNotificationTarget(
+                                    type = notif.type,
+                                    referenceType = notif.referenceType,
+                                    userRole = user.role
+                                )?.let(::navigateTo)
+                            },
+                            snackbarHostState = snackbarHostState,
+                            contentPadding = innerPadding
+                        )
+                    } else {
+                        HomeScreen(
+                            user = user,
+                            contentPadding = innerPadding
+                        )
+                    }
                 }
 
                 entry<AppNavKey.BusinessUnits> {
@@ -357,7 +363,6 @@ private fun AuthenticatedNavigation(
                 entry<AppNavKey.Users> {
                     UsersScreen(
                         currentUserId = user.id,
-                        isSuperAdmin = user.role == UserRoles.SUPER_ADMIN,
                         snackbarHostState = snackbarHostState,
                         contentPadding = innerPadding
                     )
@@ -379,7 +384,6 @@ private fun AuthenticatedNavigation(
 
                 entry<AppNavKey.RepairSchedules> {
                     RepairSchedulesScreen(
-                        canManage = RolePermissions.canManageRepairSchedules(user.role),
                         snackbarHostState = snackbarHostState,
                         contentPadding = innerPadding
                     )
@@ -387,7 +391,7 @@ private fun AuthenticatedNavigation(
 
                 entry<AppNavKey.PendingApprovals> {
                     PendingApprovalsScreen(
-                        canApproveOrReject = RolePermissions.canApproveRepairSchedules(user.role),
+                        currentUserName = user.name,
                         snackbarHostState = snackbarHostState,
                         contentPadding = innerPadding
                     )
@@ -395,8 +399,6 @@ private fun AuthenticatedNavigation(
 
                 entry<AppNavKey.KytReviews> {
                     KytReviewsScreen(
-                        canReview = RolePermissions.canReviewKyt(user.role),
-                        canEditPending = RolePermissions.canCreateOrEditKyt(user.role),
                         snackbarHostState = snackbarHostState,
                         contentPadding = innerPadding
                     )
@@ -404,7 +406,6 @@ private fun AuthenticatedNavigation(
 
                 entry<AppNavKey.CompletedRepairs> {
                     CompletedRepairsScreen(
-                        canComplete = RolePermissions.canCompleteRepair(user.role),
                         snackbarHostState = snackbarHostState,
                         contentPadding = innerPadding
                     )

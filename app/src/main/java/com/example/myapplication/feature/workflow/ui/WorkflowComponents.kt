@@ -1,73 +1,94 @@
 package com.example.myapplication.feature.workflow.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.core.common.DangerousModeOptions
-import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.ui.components.*
 import com.example.myapplication.core.ui.theme.LocalExtendedColors
-import com.example.myapplication.feature.workflow.data.KytReportResponse
 import com.example.myapplication.feature.workflow.data.KytTechnicianResponse
-import java.time.LocalDate
 
 @Composable
-fun DateRangeFilterRow(
-    dateFrom: LocalDate,
-    dateTo: LocalDate,
-    onRangeChange: (LocalDate, LocalDate) -> Unit
+fun CardActionButtonsRow(
+    primaryLabel: String,
+    primaryIcon: ImageVector,
+    onPrimaryClick: () -> Unit,
+    rejectLabel: String = "Tolak",
+    onRejectClick: () -> Unit,
+    enabled: Boolean = true
 ) {
-    var pickingFrom by remember { mutableStateOf(false) }
-    var pickingTo by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedButton(
-            onClick = { pickingFrom = true },
-            shape = RoundedCornerShape(8.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1f)
+    val ext = LocalExtendedColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(thickness = 1.dp, color = ext.borderColor)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Dari: ${DateTimeUtils.formatApiDate(dateFrom)}", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+                onClick = onRejectClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = rejectLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Button(
+                onClick = onPrimaryClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+            ) {
+                Icon(
+                    imageVector = primaryIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = primaryLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        OutlinedButton(
-            onClick = { pickingTo = true },
-            shape = RoundedCornerShape(8.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Sampai: ${DateTimeUtils.formatApiDate(dateTo)}", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-
-    if (pickingFrom) {
-        AppDatePickerDialog(
-            initialDate = dateFrom,
-            onDismiss = { pickingFrom = false },
-            onDateSelected = { onRangeChange(it, dateTo) }
-        )
-    }
-    if (pickingTo) {
-        AppDatePickerDialog(
-            initialDate = dateTo,
-            onDismiss = { pickingTo = false },
-            onDateSelected = { onRangeChange(dateFrom, it) }
-        )
     }
 }
 
@@ -76,12 +97,16 @@ fun RejectReasonDialog(
     title: String,
     subtitle: String,
     submitLabel: String,
+    placeholder: String = "Alasan penolakan (minimal 3 karakter)...",
+    errorMessage: String? = null,
+    onClearError: () -> Unit = {},
     isSubmitting: Boolean = false,
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit
 ) {
     var reason by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
+    val displayError = localError ?: errorMessage
 
     AppDialog(
         title = title,
@@ -99,6 +124,7 @@ fun RejectReasonDialog(
                         localError = "Alasan penolakan harus antara 3 sampai 500 karakter."
                     } else {
                         localError = null
+                        onClearError()
                         onSubmit(trimmed)
                     }
                 },
@@ -114,13 +140,19 @@ fun RejectReasonDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                Text(submitLabel)
+                Text(if (isSubmitting) "Memproses..." else submitLabel)
             }
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!localError.isNullOrBlank()) {
-                ErrorBanner(message = localError!!)
+            if (!displayError.isNullOrBlank()) {
+                ErrorBanner(
+                    message = displayError,
+                    onDismiss = {
+                        localError = null
+                        onClearError()
+                    }
+                )
             }
             Text(
                 subtitle,
@@ -130,10 +162,14 @@ fun RejectReasonDialog(
             Text("Alasan Penolakan", style = MaterialTheme.typography.labelMedium)
             OutlinedTextField(
                 value = reason,
-                onValueChange = { reason = it; localError = null },
+                onValueChange = {
+                    reason = it
+                    localError = null
+                    if (!errorMessage.isNullOrBlank()) onClearError()
+                },
                 enabled = !isSubmitting,
-                minLines = 3,
-                placeholder = { Text("Alasan penolakan (3–500 karakter)...") },
+                minLines = 4,
+                placeholder = { Text(placeholder) },
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -144,7 +180,6 @@ internal data class KytFormData(
     val technicianIds: List<Int>,
     val dangerousMode: Int,
     val analysis: String,
-    val description: String,
     val action: String,
     val prepareProcess: String,
     val preparePrediction: String,
@@ -159,47 +194,63 @@ internal data class KytFormData(
 
 @Composable
 internal fun KytFormDialog(
-    title: String,
-    subtitle: String,
+    machineName: String,
+    lineName: String,
+    departmentName: String,
+    reporterName: String,
+    fillerName: String,
+    damageDescription: String,
     technicians: List<KytTechnicianResponse>,
-    initialKyt: KytReportResponse?,
+    isLoadingTechnicians: Boolean,
+    errorMessage: String? = null,
+    onClearError: () -> Unit = {},
     isSubmitting: Boolean,
-    submitLabel: String,
     onDismiss: () -> Unit,
     onSubmit: (KytFormData) -> Unit
 ) {
     val ext = LocalExtendedColors.current
-    var selectedTechIds by remember(initialKyt?.kytId) {
-        mutableStateOf(initialKyt?.technicians?.map { it.id }.orEmpty())
-    }
+    var selectedTechIds by remember { mutableStateOf<List<Int>>(emptyList()) }
     var techPickName by remember { mutableStateOf("") }
-    var analysis by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.analysis.orEmpty()) }
-    var description by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.description.orEmpty()) }
-    var action by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.action.orEmpty()) }
-    var selectedDangers by remember(initialKyt?.kytId) {
-        mutableStateOf(
-            if (initialKyt == null) emptySet()
-            else DangerousModeOptions.options
-                .map { it.first }
-                .filter { (initialKyt.dangerousMode and it) != 0 }
-                .toSet()
-        )
-    }
-    var prepP by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.prepareProcess.orEmpty()) }
-    var prepPred by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.preparePrediction.orEmpty()) }
-    var prepCtrl by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.prepareControl.orEmpty()) }
-    var mainP by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.mainProcess.orEmpty()) }
-    var mainPred by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.mainPrediction.orEmpty()) }
-    var mainCtrl by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.mainControl.orEmpty()) }
-    var confP by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.confirmProcess.orEmpty()) }
-    var confPred by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.confirmPrediction.orEmpty()) }
-    var confCtrl by remember(initialKyt?.kytId) { mutableStateOf(initialKyt?.confirmControl.orEmpty()) }
+    var analysis by remember { mutableStateOf("") }
+    var action by remember { mutableStateOf("") }
+    var selectedDangers by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var prepP by remember { mutableStateOf("") }
+    var prepPred by remember { mutableStateOf("") }
+    var prepCtrl by remember { mutableStateOf("") }
+    var mainP by remember { mutableStateOf("") }
+    var mainPred by remember { mutableStateOf("") }
+    var mainCtrl by remember { mutableStateOf("") }
+    var confP by remember { mutableStateOf("") }
+    var confPred by remember { mutableStateOf("") }
+    var confCtrl by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
 
-    val techMap = remember(technicians) { technicians.associateBy { it.name } }
+    val displayError = localError ?: errorMessage
+    val scrollState = rememberScrollState()
+
+    fun clearAllErrors() {
+        localError = null
+        if (!errorMessage.isNullOrBlank()) onClearError()
+    }
+
+    LaunchedEffect(displayError) {
+        if (!displayError.isNullOrBlank()) {
+            scrollState.animateScrollTo(0)
+        }
+    }
+
+    val availableTechnicians = remember(technicians, selectedTechIds) {
+        technicians.filter { it.id !in selectedTechIds }
+    }
     val techById = remember(technicians) { technicians.associateBy { it.id } }
+    val availableLabelMap = remember(availableTechnicians) {
+        availableTechnicians.associateBy {
+            if (it.departmentName.isNotBlank()) "${it.name} (${it.departmentName})" else it.name
+        }
+    }
 
     AppDialog(
-        title = title,
+        title = "Form KYT: $machineName",
         onDismiss = onDismiss,
         footer = {
             OutlinedButton(
@@ -209,13 +260,37 @@ internal fun KytFormDialog(
             ) { Text("Batal") }
             Button(
                 onClick = {
+                    val pendingId = availableLabelMap[techPickName]?.id
+                    val finalTechIds = if (pendingId != null && pendingId !in selectedTechIds) {
+                        selectedTechIds + pendingId
+                    } else {
+                        selectedTechIds
+                    }
+                    val err = validateKytFields(
+                        technicianIds = finalTechIds,
+                        analysis = analysis,
+                        action = action,
+                        prepareProcess = prepP,
+                        preparePrediction = prepPred,
+                        prepareControl = prepCtrl,
+                        mainProcess = mainP,
+                        mainPrediction = mainPred,
+                        mainControl = mainCtrl,
+                        confirmProcess = confP,
+                        confirmPrediction = confPred,
+                        confirmControl = confCtrl
+                    )
+                    if (err != null) {
+                        localError = err
+                        return@Button
+                    }
+                    clearAllErrors()
                     val mask = selectedDangers.fold(0) { acc, flag -> acc or flag }
                     onSubmit(
                         KytFormData(
-                            technicianIds = selectedTechIds,
+                            technicianIds = finalTechIds,
                             dangerousMode = mask,
                             analysis = analysis,
-                            description = description,
                             action = action,
                             prepareProcess = prepP,
                             preparePrediction = prepPred,
@@ -240,81 +315,115 @@ internal fun KytFormDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                Text(submitLabel)
+                Text(if (isSubmitting) "Menyimpan..." else "Kirim Laporan")
             }
         }
     ) {
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
+            modifier = Modifier.verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (!displayError.isNullOrBlank()) {
+                ErrorBanner(
+                    message = displayError,
+                    onDismiss = { clearAllErrors() }
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InfoKvItem("Mesin", machineName, Modifier.weight(1f))
+                    InfoKvItem("Lini Produksi", lineName, Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InfoKvItem("Pelapor", reporterName, Modifier.weight(1f))
+                    InfoKvItem("Pengisi KYT", fillerName, Modifier.weight(1f))
+                }
+                InfoKvItem("Deskripsi Kerusakan", damageDescription, Modifier.fillMaxWidth())
+            }
 
             HorizontalDivider(color = ext.borderColor)
-            Text("Teknisi Pelaksana (min. 1)", style = MaterialTheme.typography.titleSmall)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Teknisi", style = MaterialTheme.typography.titleSmall)
+                if (departmentName.isNotBlank()) {
+                    AppTag(text = departmentName)
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 AppDropdownField(
                     selectedValue = techPickName,
-                    options = technicians.map { it.name },
-                    onSelect = { techPickName = it },
-                    placeholder = if (technicians.isEmpty()) "Tidak ada teknisi" else "Pilih teknisi...",
-                    enabled = technicians.isNotEmpty() && !isSubmitting,
+                    options = availableLabelMap.keys.toList(),
+                    onSelect = { techPickName = it; clearAllErrors() },
+                    placeholder = when {
+                        isLoadingTechnicians -> "Memuat daftar teknisi..."
+                        technicians.isEmpty() -> "Tidak ada teknisi pada departemen ini"
+                        availableTechnicians.isEmpty() -> "Semua teknisi departemen sudah dipilih"
+                        else -> "Pilih teknisi..."
+                    },
+                    enabled = availableTechnicians.isNotEmpty() && !isSubmitting && !isLoadingTechnicians,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(
                     onClick = {
-                        val picked = techMap[techPickName]
+                        val picked = availableLabelMap[techPickName]
                         if (picked != null && picked.id !in selectedTechIds) {
                             selectedTechIds = selectedTechIds + picked.id
                             techPickName = ""
+                            clearAllErrors()
                         }
                     },
-                    enabled = techPickName.isNotBlank() && !isSubmitting,
+                    enabled = techPickName.isNotBlank() && !isSubmitting && !isLoadingTechnicians,
                     shape = RoundedCornerShape(8.dp)
-                ) { Text("Tambah") }
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Tambah")
+                }
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                selectedTechIds.forEach { id ->
-                    val label = techById[id]?.name
-                        ?: initialKyt?.technicians?.firstOrNull { it.id == id }?.name
-                        ?: "Teknisi #$id"
-                    RemovableTag(
-                        text = label,
-                        onRemove = { selectedTechIds = selectedTechIds.filterNot { it == id } }
-                    )
+            if (selectedTechIds.isEmpty()) {
+                Text(
+                    "Belum ada teknisi dipilih.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    selectedTechIds.forEach { id ->
+                        val label = techById[id]?.name ?: "Teknisi #$id"
+                        RemovableTag(
+                            text = label,
+                            onRemove = { selectedTechIds = selectedTechIds.filterNot { it == id } }
+                        )
+                    }
                 }
             }
 
             HorizontalDivider(color = ext.borderColor)
-            Text("Analisis Masalah *", style = MaterialTheme.typography.labelMedium)
+            Text("Analisis Masalah", style = MaterialTheme.typography.labelMedium)
             OutlinedTextField(
                 value = analysis,
-                onValueChange = { analysis = it },
-                minLines = 2,
+                onValueChange = { analysis = it; clearAllErrors() },
+                enabled = !isSubmitting,
+                minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Tindakan Perbaikan *", style = MaterialTheme.typography.labelMedium)
+            Text("Tindakan Perbaikan", style = MaterialTheme.typography.labelMedium)
             OutlinedTextField(
                 value = action,
-                onValueChange = { action = it },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text("Catatan Tambahan (Opsional)", style = MaterialTheme.typography.labelMedium)
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                minLines = 2,
+                onValueChange = { action = it; clearAllErrors() },
+                enabled = !isSubmitting,
+                minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -333,33 +442,46 @@ internal fun KytFormDialog(
 
             HorizontalDivider(color = ext.borderColor)
             KytStageFields(
-                "1. Persiapan *",
-                prepP,
-                { prepP = it },
-                prepPred,
-                { prepPred = it },
-                prepCtrl,
-                { prepCtrl = it }
+                "1. Persiapan",
+                prepP, { prepP = it; clearAllErrors() },
+                prepPred, { prepPred = it; clearAllErrors() },
+                prepCtrl, { prepCtrl = it; clearAllErrors() },
+                enabled = !isSubmitting
             )
+            HorizontalDivider(color = ext.borderColor)
             KytStageFields(
-                "2. Pelaksanaan *",
-                mainP,
-                { mainP = it },
-                mainPred,
-                { mainPred = it },
-                mainCtrl,
-                { mainCtrl = it }
+                "2. Pelaksanaan",
+                mainP, { mainP = it; clearAllErrors() },
+                mainPred, { mainPred = it; clearAllErrors() },
+                mainCtrl, { mainCtrl = it; clearAllErrors() },
+                enabled = !isSubmitting
             )
+            HorizontalDivider(color = ext.borderColor)
             KytStageFields(
-                "3. Konfirmasi *",
-                confP,
-                { confP = it },
-                confPred,
-                { confPred = it },
-                confCtrl,
-                { confCtrl = it }
+                "3. Konfirmasi",
+                confP, { confP = it; clearAllErrors() },
+                confPred, { confPred = it; clearAllErrors() },
+                confCtrl, { confCtrl = it; clearAllErrors() },
+                enabled = !isSubmitting
             )
         }
+    }
+}
+
+@Composable
+internal fun InfoKvItem(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value.ifBlank { "-" },
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -368,25 +490,32 @@ private fun KytStageFields(
     stageTitle: String,
     process: String, onProcess: (String) -> Unit,
     prediction: String, onPrediction: (String) -> Unit,
-    control: String, onControl: (String) -> Unit
+    control: String, onControl: (String) -> Unit,
+    enabled: Boolean
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stageTitle, style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = process,
             onValueChange = onProcess,
+            enabled = enabled,
+            minLines = 2,
             label = { Text("Proses") },
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = prediction,
             onValueChange = onPrediction,
+            enabled = enabled,
+            minLines = 2,
             label = { Text("Prediksi Bahaya") },
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = control,
             onValueChange = onControl,
+            enabled = enabled,
+            minLines = 2,
             label = { Text("Tindakan Pengendalian") },
             modifier = Modifier.fillMaxWidth()
         )

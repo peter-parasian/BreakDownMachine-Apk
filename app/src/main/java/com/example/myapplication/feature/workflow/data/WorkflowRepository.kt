@@ -228,4 +228,64 @@ class WorkflowRepository @Inject constructor(
             ApiResult.Error(AppError.Unknown(t.localizedMessage ?: "Gagal mengunduh laporan Excel."))
         }
     }
+
+    suspend fun getAllDamageReports(): ApiResult<List<DamageReportResponse>> = safeApiCall {
+        val all = mutableListOf<DamageReportResponse>()
+        var cursor: String? = null
+        var pages = 0
+        while (pages < 5) {
+            val res = workflowApi.getDamageReports(cursor = cursor, pageSize = 100)
+            all += res.items
+            pages++
+            if (!res.hasMore || res.nextCursor.isNullOrBlank() || res.items.isEmpty()) break
+            cursor = res.nextCursor
+        }
+        all.distinctBy { it.reportId }
+    }
+
+    suspend fun getAllRepairSchedules(): ApiResult<List<RepairScheduleResponse>> = safeApiCall {
+        val all = mutableListOf<RepairScheduleResponse>()
+        var cursor: String? = null
+        var pages = 0
+        while (pages < 5) {
+            val res = workflowApi.getRepairSchedules(cursor = cursor, pageSize = 100)
+            all += res.items
+            pages++
+            if (!res.hasMore || res.nextCursor.isNullOrBlank() || res.items.isEmpty()) break
+            cursor = res.nextCursor
+        }
+        all.distinctBy { it.scheduleId }
+    }
+
+    suspend fun getAllKytReports(): ApiResult<List<KytReportResponse>> = safeApiCall {
+        val all = mutableListOf<KytReportResponse>()
+        var cursor: String? = null
+        var pages = 0
+        while (pages < 5) {
+            val res = workflowApi.getKytReports(cursor = cursor, pageSize = 100)
+            all += res.items
+            pages++
+            if (!res.hasMore || res.nextCursor.isNullOrBlank() || res.items.isEmpty()) break
+            cursor = res.nextCursor
+        }
+        all.distinctBy { it.kytId }
+    }
+
+    suspend fun getAllRepairLogs(isCompleted: Boolean? = null): ApiResult<List<RepairLogResponse>> = safeApiCall {
+        val all = mutableListOf<RepairLogResponse>()
+        var cursor: String? = null
+        var pages = 0
+        while (pages < 5) {
+            val res = workflowApi.getRepairLogs(
+                cursor = cursor,
+                pageSize = 100,
+                isCompleted = isCompleted
+            )
+            all += res.items
+            pages++
+            if (!res.hasMore || res.nextCursor.isNullOrBlank() || res.items.isEmpty()) break
+            cursor = res.nextCursor
+        }
+        all.distinctBy { it.logId }
+    }
 }

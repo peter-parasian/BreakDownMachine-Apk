@@ -11,8 +11,6 @@ import com.example.myapplication.feature.auth.data.AuthRepository
 import com.example.myapplication.feature.notifications.data.NotificationRepository
 import com.example.myapplication.feature.users.data.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,33 +113,33 @@ class AppSessionViewModel @Inject constructor(
     }
 
     private suspend fun refreshBadgesInternal(role: String) = badgeMutex.withLock {
-        coroutineScope {
-            val unreadDeferred = async { notificationRepository.getUnreadCount() }
-            val unverifiedDeferred = if (role == UserRoles.SUPER_ADMIN) {
-                async { userRepository.getUnverifiedCount() }
-            } else null
+        if (role == UserRoles.ADMIN) {
+            sessionManager.updateUnreadNotificationsCount(0)
+            sessionManager.updateUnverifiedUsersCount(0)
+            return@withLock
+        }
 
-            when (val res = unreadDeferred.await()) {
-                is ApiResult.Success -> {
-                    val previous = unreadNotifications.value
-                    val latest = maxOf(0, res.data)
-                    sessionManager.updateUnreadNotificationsCount(latest)
-                    if (hasLoadedNotificationsBaseline && latest > previous) {
-                        _newNotificationEvent.tryEmit(latest)
-                    }
-                    hasLoadedNotificationsBaseline = true
-                }
+        if (role == UserRoles.SUPER_ADMIN) {
+            sessionManager.updateUnreadNotificationsCount(0)
+            when (val res = userRepository.getUnverifiedCount()) {
+                is ApiResult.Success -> sessionManager.updateUnverifiedUsersCount(res.data)
                 is ApiResult.Error -> Unit
             }
+            return@withLock
+        }
 
-            if (unverifiedDeferred != null) {
-                when (val res = unverifiedDeferred.await()) {
-                    is ApiResult.Success -> sessionManager.updateUnverifiedUsersCount(res.data)
-                    is ApiResult.Error -> Unit
+        sessionManager.updateUnverifiedUsersCount(0)
+        when (val res = notificationRepository.getUnreadCount()) {
+            is ApiResult.Success -> {
+                val previous = unreadNotifications.value
+                val latest = maxOf(0, res.data)
+                sessionManager.updateUnreadNotificationsCount(latest)
+                if (hasLoadedNotificationsBaseline && latest > previous) {
+                    _newNotificationEvent.tryEmit(latest)
                 }
-            } else {
-                sessionManager.updateUnverifiedUsersCount(0)
+                hasLoadedNotificationsBaseline = true
             }
+            is ApiResult.Error -> Unit
         }
     }
 

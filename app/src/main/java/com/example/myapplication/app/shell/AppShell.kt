@@ -167,19 +167,20 @@ fun AppShell(
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     NavSectionLabel("Menu")
+                    val isAdminRole = RolePermissions.isAdminRole(user.role)
                     val menuItems = buildList {
                         add(NavEntry(AppNavKey.Home, AppNavKey.Home.title, Icons.Default.Home))
-                        if (RolePermissions.canViewDashboard(user.role)) {
+                        if (!isAdminRole) {
                             add(NavEntry(AppNavKey.Dashboard, AppNavKey.Dashboard.title, Icons.Default.ShowChart))
-                        }
-                        add(
-                            NavEntry(
-                                AppNavKey.Notifications,
-                                AppNavKey.Notifications.title,
-                                Icons.Default.Notifications,
-                                badgeCount = unreadNotifications
+                            add(
+                                NavEntry(
+                                    AppNavKey.Notifications,
+                                    AppNavKey.Notifications.title,
+                                    Icons.Default.Notifications,
+                                    badgeCount = unreadNotifications
+                                )
                             )
-                        )
+                        }
                     }
                     menuItems.forEach { entry ->
                         NavDrawerItem(
@@ -189,25 +190,14 @@ fun AppShell(
                         )
                     }
 
-                    val showAdminSection = RolePermissions.canManageMasterData(user.role) ||
-                            RolePermissions.canViewTechnicians(user.role)
-                    if (showAdminSection) {
+                    if (isAdminRole) {
                         NavSectionLabel("Administrasi")
                         val adminItems = buildList {
-                            if (RolePermissions.canManageMasterData(user.role)) {
-                                add(NavEntry(AppNavKey.BusinessUnits, AppNavKey.BusinessUnits.title, Icons.Default.Business))
-                                add(NavEntry(AppNavKey.ProductionLines, AppNavKey.ProductionLines.title, Icons.Default.Factory))
-                                add(NavEntry(AppNavKey.Machines, AppNavKey.Machines.title, Icons.Default.PrecisionManufacturing))
-                            }
-                            if (RolePermissions.canViewTechnicians(user.role)) {
-                                val userLabel = if (RolePermissions.canManageUsers(user.role)) {
-                                    "Manajemen User"
-                                } else {
-                                    "Daftar Teknisi"
-                                }
-                                add(NavEntry(AppNavKey.Users, userLabel, Icons.Default.ManageAccounts))
-                            }
+                            add(NavEntry(AppNavKey.BusinessUnits, AppNavKey.BusinessUnits.title, Icons.Default.Business))
+                            add(NavEntry(AppNavKey.ProductionLines, AppNavKey.ProductionLines.title, Icons.Default.Factory))
+                            add(NavEntry(AppNavKey.Machines, AppNavKey.Machines.title, Icons.Default.PrecisionManufacturing))
                             if (RolePermissions.canManageUsers(user.role)) {
+                                add(NavEntry(AppNavKey.Users, AppNavKey.Users.title, Icons.Default.ManageAccounts))
                                 add(
                                     NavEntry(
                                         AppNavKey.VerifyUsers,
@@ -226,9 +216,7 @@ fun AppShell(
                                 onClick = { navigateAndClose(entry.route) }
                             )
                         }
-                    }
-
-                    if (RolePermissions.canViewDamageReports(user.role)) {
+                    } else {
                         NavSectionLabel("Operasional")
                         val opsItems = buildList {
                             if (RolePermissions.canReportDamage(user.role)) {
@@ -236,25 +224,15 @@ fun AppShell(
                             }
                             if (RolePermissions.canManageRepairSchedules(user.role)) {
                                 add(NavEntry(AppNavKey.RepairSchedules, "Mesin Rusak", Icons.Default.Build))
-                            } else if (RolePermissions.canReportDamage(user.role)) {
-                                add(NavEntry(AppNavKey.RepairSchedules, "Status Penjadwalan", Icons.Default.Schedule))
                             }
                             if (RolePermissions.canApproveRepairSchedules(user.role)) {
                                 add(NavEntry(AppNavKey.PendingApprovals, "Jadwal Perbaikan", Icons.Default.EventAvailable))
                             }
-                            if (RolePermissions.canViewKytAndLogs(user.role)) {
-                                val kytTitle = if (RolePermissions.canReviewKyt(user.role)) {
-                                    "Persetujuan KYT"
-                                } else {
-                                    "Dokumen KYT"
-                                }
-                                val logTitle = if (RolePermissions.canCompleteRepair(user.role)) {
-                                    "Perbaikan Selesai"
-                                } else {
-                                    "Log Perbaikan"
-                                }
-                                add(NavEntry(AppNavKey.KytReviews, kytTitle, Icons.Default.AssignmentTurnedIn))
-                                add(NavEntry(AppNavKey.CompletedRepairs, logTitle, Icons.Default.CheckCircle))
+                            if (RolePermissions.canCompleteRepair(user.role)) {
+                                add(NavEntry(AppNavKey.CompletedRepairs, "Perbaikan Selesai", Icons.Default.CheckCircle))
+                            }
+                            if (RolePermissions.canReviewKyt(user.role)) {
+                                add(NavEntry(AppNavKey.KytReviews, "Persetujuan KYT", Icons.Default.AssignmentTurnedIn))
                             }
                         }
                         opsItems.forEach { entry ->
@@ -411,39 +389,41 @@ fun AppShell(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box {
-                                    Surface(
-                                        onClick = { onNavigate(AppNavKey.Notifications) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(1.dp, ext.borderColor),
-                                        color = Color.Transparent,
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.Notifications,
-                                                contentDescription = "Notifikasi",
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    }
-                                    if (unreadNotifications > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .offset(x = 4.dp, y = (-4).dp)
-                                                .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.error)
-                                                .padding(horizontal = 3.dp),
-                                            contentAlignment = Alignment.Center
+                                if (!RolePermissions.isAdminRole(user.role)) {
+                                    Box {
+                                        Surface(
+                                            onClick = { onNavigate(AppNavKey.Notifications) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, ext.borderColor),
+                                            color = Color.Transparent,
+                                            modifier = Modifier.size(36.dp)
                                         ) {
-                                            Text(
-                                                text = if (unreadNotifications > 99) "99+" else "$unreadNotifications",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color.White
-                                            )
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Notifications,
+                                                    contentDescription = "Notifikasi",
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                        }
+                                        if (unreadNotifications > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 4.dp, y = (-4).dp)
+                                                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.error)
+                                                    .padding(horizontal = 3.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = if (unreadNotifications > 99) "99+" else "$unreadNotifications",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White
+                                                )
+                                            }
                                         }
                                     }
                                 }

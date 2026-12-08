@@ -3,20 +3,16 @@ package com.example.myapplication.feature.users.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.core.common.ApiResult
-import com.example.myapplication.core.common.AppConstants
 import com.example.myapplication.core.common.UserRoles
 import com.example.myapplication.core.storage.SessionManager
 import com.example.myapplication.feature.users.data.ApproveUserRequest
 import com.example.myapplication.feature.users.data.CreateUserAccountRequest
-import com.example.myapplication.feature.users.data.TechnicianResponse
 import com.example.myapplication.feature.users.data.UserDepartmentOption
 import com.example.myapplication.feature.users.data.UserLineOption
 import com.example.myapplication.feature.users.data.UserRepository
 import com.example.myapplication.feature.users.data.UserResponse
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,19 +21,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class UsersUiState(
-    val activeTab: Int = 0,
-    val users: List<UserResponse> = emptyList(),
-    val technicians: List<TechnicianResponse> = emptyList(),
+    val allUsers: List<UserResponse> = emptyList(),
     val departments: List<UserDepartmentOption> = emptyList(),
     val lines: List<UserLineOption> = emptyList(),
-    val userPage: Int = 1,
-    val userTotalItems: Int = 0,
-    val userTotalPages: Int = 1,
-    val techPage: Int = 1,
-    val techTotalItems: Int = 0,
-    val techTotalPages: Int = 1,
     val searchQuery: String = "",
     val filterRole: String? = null,
+    val filterVerified: Boolean? = null,
     val isLoading: Boolean = true,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
@@ -50,14 +39,8 @@ class UsersViewModel @Inject constructor(
     private val sessionManager: SessionManager
 ) : ViewModel() {
 
-    private val isSuperAdmin: Boolean =
-        sessionManager.currentUser?.role == UserRoles.SUPER_ADMIN
-
-    private val _uiState = MutableStateFlow(
-        UsersUiState(activeTab = if (isSuperAdmin) 0 else 1)
-    )
+    private val _uiState = MutableStateFlow(UsersUiState())
     val uiState: StateFlow<UsersUiState> = _uiState.asStateFlow()
-    private var searchJob: Job? = null
     private var hasInitialized = false
 
     init {
@@ -65,78 +48,57 @@ class UsersViewModel @Inject constructor(
     }
 
     fun onScreenVisible() {
-        if (hasInitialized && !_uiState.value.isLoading) {
+        if (hasInitialized && !_uiState.value.isLoading && !_uiState.value.isSubmitting) {
             loadInitial(silent = true)
         }
     }
 
     fun loadInitial(silent: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = !silent, errorMessage = null) }
-            val deptsDef = if (isSuperAdmin) async { userRepo.getAllDepartments() } else null
-            val linesDef = if (isSuperAdmin) async { userRepo.getAllLines() } else null
-            val usersDef = if (isSuperAdmin) {
-                async {
-                    userRepo.getUsers(
-                        page = _uiState.value.userPage,
-                        role = _uiState.value.filterRole,
-                        search = _uiState.value.searchQuery
-                    )
-                }
-            } else null
-            val techDef = async {
-                userRepo.getTechnicians(
-                    page = _uiState.value.techPage,
-                    search = _uiState.value.searchQuery
+            _uiState.update {
+                it.copy(
+                    isLoading = !silent && it.allUsers.isEmpty(),
+                    errorMessage = null
                 )
             }
+            val deptsDef = async { userRepo.getAllDepartments() }
+            val linesDef = async { userRepo.getAllLines() }
+            val usersDef = async { userRepo.getAllUsers() }
 
-            val deptsRes = deptsDef?.await()
-            val linesRes = linesDef?.await()
-            val depts = (deptsRes as? ApiResult.Success)?.data ?: _uiState.value.departments
-            val lines = (linesRes as? ApiResult.Success)?.data ?: _uiState.value.lines
-            val usersRes = usersDef?.await()
-            val techRes = techDef.await()
+            val deptsRes = deptsDef.await()
+            val linesRes = linesDef.await()
+            val usersRes = usersDef.await()
             hasInitialized = true
 
+            val depts = (deptsRes as? ApiResult.Success)?.data ?: _uiState.value.departments
+            val lines = (linesRes as? ApiResult.Success)?.data ?: _uiState.value.lines
+
             _uiState.update { s ->
-                var next = s.copy(departments = depts, lines = lines, isLoading = false)
-                if (usersRes is ApiResult.Success) {
-                    next = next.copy(
-                        users = usersRes.data.items,
-                        userPage = usersRes.data.page,
-                        userTotalItems = usersRes.data.totalItems,
-                        userTotalPages = maxOf(1, usersRes.data.totalPages)
-                    )
-                } else if (usersRes is ApiResult.Error) {
-                    next = next.copy(errorMessage = usersRes.error.message)
-                }
-
-                if (techRes is ApiResult.Success) {
-                    next = next.copy(
-                        technicians = techRes.data.items,
-                        techPage = techRes.data.page,
-                        techTotalItems = techRes.data.totalItems,
-                        techTotalPages = maxOf(1, techRes.data.totalPages)
-                    )
-                } else if (techRes is ApiResult.Error && next.errorMessage == null) {
-                    next = next.copy(errorMessage = techRes.error.message)
-                }
-
-                if (next.errorMessage == null) {
-                    val masterErr = (deptsRes as? ApiResult.Error)?.error?.message
-                        ?: (linesRes as? ApiResult.Error)?.error?.message
-                    if (masterErr != null) {
-                        next = next.copy(errorMessage = masterErr)
+                when (usersRes) {
+                    is ApiResult.Success -> {
+                        val masterErr = (deptsRes as? ApiResult.Error)?.error?.message
+                            ?: (linesRes as? ApiResult.Error)?.error?.message
+                        s.copy(
+                            isLoading = false,
+                            allUsers = usersRes.data,
+                            departments = depts,
+                            lines = lines,
+                            errorMessage = masterErr
+                        )
                     }
+                    is ApiResult.Error -> s.copy(
+                        isLoading = false,
+                        departments = depts,
+                        lines = lines,
+                        errorMessage = usersRes.error.message
+                    )
                 }
-                next
             }
+            refreshUnverifiedBadge()
         }
     }
 
     private fun refreshUnverifiedBadge() {
-        if (!isSuperAdmin) return
         viewModelScope.launch {
             when (val res = userRepo.getUnverifiedCount()) {
                 is ApiResult.Success -> sessionManager.updateUnverifiedUsersCount(res.data)
@@ -145,74 +107,16 @@ class UsersViewModel @Inject constructor(
         }
     }
 
-    fun selectTab(tab: Int) {
-        if (!isSuperAdmin && tab == 0) return
-        _uiState.update { it.copy(activeTab = tab, errorMessage = null) }
-    }
-
     fun onSearchChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-        val trimmed = query.trim()
-        if (trimmed.isNotEmpty() && trimmed.length < AppConstants.MIN_SEARCH_LENGTH) return
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            delay(350)
-            if (_uiState.value.activeTab == 0) loadUsers(1) else loadTechnicians(1)
-        }
     }
 
     fun setRoleFilter(role: String?) {
         _uiState.update { it.copy(filterRole = role) }
-        loadUsers(1)
     }
 
-    fun loadUsers(page: Int = _uiState.value.userPage) {
-        if (!isSuperAdmin) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, userPage = page) }
-            when (val res = userRepo.getUsers(
-                page = page,
-                role = _uiState.value.filterRole,
-                search = _uiState.value.searchQuery
-            )) {
-                is ApiResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            users = res.data.items,
-                            userPage = res.data.page,
-                            userTotalItems = res.data.totalItems,
-                            userTotalPages = maxOf(1, res.data.totalPages)
-                        )
-                    }
-                }
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = res.error.message)
-                }
-            }
-        }
-    }
-
-    fun loadTechnicians(page: Int = _uiState.value.techPage) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, techPage = page) }
-            when (val res = userRepo.getTechnicians(page = page, search = _uiState.value.searchQuery)) {
-                is ApiResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            technicians = res.data.items,
-                            techPage = res.data.page,
-                            techTotalItems = res.data.totalItems,
-                            techTotalPages = maxOf(1, res.data.totalPages)
-                        )
-                    }
-                }
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = res.error.message)
-                }
-            }
-        }
+    fun setVerifiedFilter(isVerified: Boolean?) {
+        _uiState.update { it.copy(filterVerified = isVerified) }
     }
 
     fun createUserOrTechnician(
@@ -248,7 +152,7 @@ class UsersViewModel @Inject constructor(
                             )
                         }
                         onSuccess()
-                        loadTechnicians(1)
+                        loadInitial(silent = true)
                     }
                     is ApiResult.Error -> _uiState.update {
                         it.copy(isSubmitting = false, errorMessage = res.error.message)
@@ -300,8 +204,7 @@ class UsersViewModel @Inject constructor(
                         )
                     }
                     onSuccess()
-                    loadUsers(1)
-                    refreshUnverifiedBadge()
+                    loadInitial(silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = res.error.message)
@@ -314,6 +217,7 @@ class UsersViewModel @Inject constructor(
         existing: UserResponse,
         name: String,
         phone: String,
+        avatarUrl: String?,
         roleCode: String,
         departmentId: Int?,
         lineId: Int?,
@@ -322,9 +226,13 @@ class UsersViewModel @Inject constructor(
     ) {
         val trimmedName = name.trim()
         val trimmedPhone = phone.trim()
+        val trimmedAvatar = avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+
         val err = when {
             trimmedName.length !in 2..100 -> "Nama harus 2–100 karakter."
             !trimmedPhone.matches(Regex("^\\+?[0-9]{8,15}$")) -> "Nomor telepon tidak valid (8–15 digit)."
+            trimmedAvatar != null && !trimmedAvatar.startsWith("http://") && !trimmedAvatar.startsWith("https://") ->
+                "Avatar URL harus diawali http:// atau https://."
             isVerified && UserRoles.isOperationalRole(roleCode) && departmentId == null ->
                 "Departemen wajib dipilih sebelum verifikasi."
             isVerified && roleCode == UserRoles.LEADER_PRODUCTION && lineId == null ->
@@ -338,37 +246,51 @@ class UsersViewModel @Inject constructor(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
-            val profileChanged = trimmedName != existing.name || trimmedPhone != (existing.phone ?: "")
+            val existingAvatar = existing.avatarUrl?.trim()?.takeIf { it.isNotEmpty() }
+            val profileChanged = trimmedName != existing.name ||
+                    trimmedPhone != (existing.phone ?: "") ||
+                    trimmedAvatar != existingAvatar
+
             if (profileChanged) {
-                val pRes = userRepo.updateProfile(existing.id, trimmedName, trimmedPhone, existing.avatarUrl)
+                val pRes = userRepo.updateProfile(existing.id, trimmedName, trimmedPhone, trimmedAvatar)
                 if (pRes is ApiResult.Error) {
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = pRes.error.message) }
                     return@launch
                 }
             }
 
-            val approvalReq = ApproveUserRequest(
-                isVerified = isVerified,
-                role = roleCode,
-                departmentId = if (roleCode == UserRoles.ADMIN || roleCode == UserRoles.SUPER_ADMIN) null else departmentId,
-                lineId = if (roleCode == UserRoles.LEADER_PRODUCTION) lineId else null
-            )
-            when (val aRes = userRepo.updateApproval(existing.id, approvalReq)) {
-                is ApiResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isSubmitting = false,
-                            successMessage = "Data user berhasil diperbarui."
-                        )
-                    }
-                    onSuccess()
-                    loadUsers()
-                    refreshUnverifiedBadge()
-                }
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = aRes.error.message)
+            val resolvedDeptId =
+                if (roleCode == UserRoles.ADMIN || roleCode == UserRoles.SUPER_ADMIN) null else departmentId
+            val resolvedLineId =
+                if (roleCode == UserRoles.LEADER_PRODUCTION) lineId else null
+            val approvalChanged = roleCode != existing.role ||
+                    resolvedDeptId != existing.departmentId ||
+                    resolvedLineId != existing.lineId ||
+                    isVerified != existing.isVerified
+            val isSelf = existing.id == sessionManager.currentUser?.id
+
+            if (approvalChanged || (!isSelf && !profileChanged)) {
+                val approvalReq = ApproveUserRequest(
+                    isVerified = isVerified,
+                    role = roleCode,
+                    departmentId = resolvedDeptId,
+                    lineId = resolvedLineId
+                )
+                val aRes = userRepo.updateApproval(existing.id, approvalReq)
+                if (aRes is ApiResult.Error) {
+                    _uiState.update { it.copy(isSubmitting = false, errorMessage = aRes.error.message) }
+                    return@launch
                 }
             }
+
+            _uiState.update {
+                it.copy(
+                    isSubmitting = false,
+                    successMessage = "Data user berhasil diperbarui."
+                )
+            }
+            onSuccess()
+            loadInitial(silent = true)
         }
     }
 
@@ -384,8 +306,7 @@ class UsersViewModel @Inject constructor(
                         )
                     }
                     onSuccess()
-                    loadUsers()
-                    refreshUnverifiedBadge()
+                    loadInitial(silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = res.error.message)
@@ -412,11 +333,11 @@ class UsersViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            successMessage = "Data teknisi diperbarui."
+                            successMessage = "Data teknisi berhasil diperbarui."
                         )
                     }
                     onSuccess()
-                    loadTechnicians()
+                    loadInitial(silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = res.error.message)
@@ -437,7 +358,7 @@ class UsersViewModel @Inject constructor(
                         )
                     }
                     onSuccess()
-                    loadTechnicians()
+                    loadInitial(silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = res.error.message)

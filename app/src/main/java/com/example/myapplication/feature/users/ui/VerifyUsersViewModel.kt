@@ -6,12 +6,9 @@ import com.example.myapplication.core.common.ApiResult
 import com.example.myapplication.core.common.UserRoles
 import com.example.myapplication.core.storage.SessionManager
 import com.example.myapplication.feature.users.data.ApproveUserRequest
-import com.example.myapplication.feature.users.data.UserDepartmentOption
-import com.example.myapplication.feature.users.data.UserLineOption
 import com.example.myapplication.feature.users.data.UserRepository
 import com.example.myapplication.feature.users.data.UserResponse
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,8 +18,6 @@ import javax.inject.Inject
 
 data class VerifyUsersUiState(
     val items: List<UserResponse> = emptyList(),
-    val departments: List<UserDepartmentOption> = emptyList(),
-    val lines: List<UserLineOption> = emptyList(),
     val page: Int = 1,
     val totalItems: Int = 0,
     val totalPages: Int = 1,
@@ -43,66 +38,21 @@ class VerifyUsersViewModel @Inject constructor(
     private var hasInitialized = false
 
     init {
-        loadInitial()
+        load(page = 1)
     }
 
     fun onScreenVisible() {
-        if (hasInitialized && !_uiState.value.isLoading) {
-            loadInitial(silent = true)
+        if (hasInitialized && !_uiState.value.isLoading && !_uiState.value.isSubmitting) {
+            load(page = _uiState.value.page, silent = true)
         }
     }
 
-    fun loadInitial(silent: Boolean = false) {
+    fun load(page: Int = _uiState.value.page, silent: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = !silent, errorMessage = null) }
-            val deptsDef = async { userRepo.getAllDepartments() }
-            val linesDef = async { userRepo.getAllLines() }
-            val usersDef = async { userRepo.getUsers(page = _uiState.value.page, isVerified = false) }
-
-            val deptsRes = deptsDef.await()
-            val linesRes = linesDef.await()
-            val depts = (deptsRes as? ApiResult.Success)?.data ?: _uiState.value.departments
-            val lines = (linesRes as? ApiResult.Success)?.data ?: _uiState.value.lines
-            val usersRes = usersDef.await()
-            hasInitialized = true
-
-            when (usersRes) {
-                is ApiResult.Success -> {
-                    val masterErr = (deptsRes as? ApiResult.Error)?.error?.message
-                        ?: (linesRes as? ApiResult.Error)?.error?.message
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            departments = depts,
-                            lines = lines,
-                            items = usersRes.data.items,
-                            page = usersRes.data.page,
-                            totalItems = usersRes.data.totalItems,
-                            totalPages = maxOf(1, usersRes.data.totalPages),
-                            errorMessage = masterErr
-                        )
-                    }
-                    sessionManager.updateUnverifiedUsersCount(usersRes.data.totalItems)
-                }
-                is ApiResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            departments = depts,
-                            lines = lines,
-                            errorMessage = usersRes.error.message
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun load(page: Int = _uiState.value.page) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, page = page) }
+            _uiState.update { it.copy(isLoading = !silent, errorMessage = null, page = page) }
             when (val res = userRepo.getUsers(page = page, isVerified = false)) {
                 is ApiResult.Success -> {
+                    hasInitialized = true
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -114,8 +64,11 @@ class VerifyUsersViewModel @Inject constructor(
                     }
                     sessionManager.updateUnverifiedUsersCount(res.data.totalItems)
                 }
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = res.error.message)
+                is ApiResult.Error -> {
+                    hasInitialized = true
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = res.error.message)
+                    }
                 }
             }
         }
@@ -125,9 +78,9 @@ class VerifyUsersViewModel @Inject constructor(
         userId: Int,
         roleCode: String,
         departmentId: Int?,
-        lineId: Int?,
-        onSuccess: () -> Unit = {}
+        lineId: Int?
     ) {
+        if (_uiState.value.isSubmitting) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
             val req = ApproveUserRequest(
@@ -144,29 +97,7 @@ class VerifyUsersViewModel @Inject constructor(
                             successMessage = "Akun pengguna berhasil diverifikasi."
                         )
                     }
-                    onSuccess()
-                    load(1)
-                }
-                is ApiResult.Error -> _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = res.error.message)
-                }
-            }
-        }
-    }
-
-    fun rejectAndDeleteUser(userId: Int, onSuccess: () -> Unit = {}) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
-            when (val res = userRepo.deleteUser(userId)) {
-                is ApiResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isSubmitting = false,
-                            successMessage = "Pendaftaran pengguna ditolak & dihapus."
-                        )
-                    }
-                    onSuccess()
-                    load(1)
+                    load(page = 1, silent = true)
                 }
                 is ApiResult.Error -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = res.error.message)

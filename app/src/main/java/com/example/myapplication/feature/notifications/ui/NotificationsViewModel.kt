@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.core.common.ApiResult
 import com.example.myapplication.core.common.AppConstants
-import com.example.myapplication.core.common.DateTimeUtils
 import com.example.myapplication.core.storage.SessionManager
 import com.example.myapplication.feature.notifications.data.NotificationRepository
 import com.example.myapplication.feature.notifications.data.NotificationResponse
@@ -16,15 +15,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 data class NotificationsUiState(
     val items: List<NotificationResponse> = emptyList(),
     val filterTab: Int = 0,
-    val dateFrom: LocalDate? = null,
-    val dateTo: LocalDate? = null,
     val unreadCount: Int = 0,
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
@@ -86,38 +81,6 @@ class NotificationsViewModel @Inject constructor(
         load(reset = true)
     }
 
-    fun setDateRange(from: LocalDate?, to: LocalDate?) {
-        if (from != null && to != null) {
-            if (from.isAfter(to)) {
-                _uiState.update { it.copy(errorMessage = "Tanggal mulai tidak boleh melebihi tanggal akhir.") }
-                return
-            }
-            val totalDays = ChronoUnit.DAYS.between(from, to) + 1
-            if (totalDays > AppConstants.MAX_LIST_RANGE_DAYS) {
-                _uiState.update {
-                    it.copy(errorMessage = "Rentang tanggal maksimal adalah ${AppConstants.MAX_LIST_RANGE_DAYS} hari.")
-                }
-                return
-            }
-        }
-        _uiState.update {
-            it.copy(
-                dateFrom = from,
-                dateTo = to,
-                items = emptyList(),
-                hasMore = false,
-                nextCursor = null,
-                errorMessage = null
-            )
-        }
-        load(reset = true)
-    }
-
-    fun clearDateRange() {
-        if (_uiState.value.dateFrom == null && _uiState.value.dateTo == null) return
-        setDateRange(null, null)
-    }
-
     fun load(reset: Boolean = true, isRefresh: Boolean = false, silent: Boolean = false) {
         val current = _uiState.value
         val cursor = if (reset) null else current.nextCursor
@@ -142,9 +105,7 @@ class NotificationsViewModel @Inject constructor(
                 notificationRepository.getNotifications(
                     cursor = cursor,
                     pageSize = AppConstants.DEFAULT_CURSOR_PAGE_SIZE,
-                    isRead = tabToIsReadFilter(snapshot.filterTab),
-                    dateFrom = snapshot.dateFrom?.let(DateTimeUtils::formatApiDate),
-                    dateTo = snapshot.dateTo?.let(DateTimeUtils::formatApiDate)
+                    isRead = tabToIsReadFilter(snapshot.filterTab)
                 )
             }
             val unreadDeferred = if (reset) async { notificationRepository.getUnreadCount() } else null

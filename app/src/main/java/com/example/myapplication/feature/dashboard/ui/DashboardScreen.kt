@@ -1,6 +1,7 @@
 package com.example.myapplication.feature.dashboard.ui
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -113,37 +114,14 @@ fun DashboardScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppDropdownField(
-                    selectedValue = uiState.selectedPeriod.label,
-                    options = DashboardPeriod.entries.map { it.label },
-                    onSelect = { label ->
-                        DashboardPeriod.entries.firstOrNull { it.label == label }?.let(viewModel::selectPeriod)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                AppSegmentedControl(
-                    options = listOf("Top 5", "Top 10", "Top 20"),
-                    selectedIndex = when (uiState.topLimit) {
-                        5 -> 0
-                        20 -> 2
-                        else -> 1
-                    },
-                    onSelect = { idx ->
-                        viewModel.selectTopLimit(
-                            when (idx) {
-                                0 -> 5
-                                2 -> 20
-                                else -> 10
-                            }
-                        )
-                    }
-                )
-            }
+            AppDropdownField(
+                selectedValue = uiState.selectedPeriod.label,
+                options = DashboardPeriod.entries.map { it.label },
+                onSelect = { label ->
+                    DashboardPeriod.entries.firstOrNull { it.label == label }?.let(viewModel::selectPeriod)
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (!uiState.errorMessage.isNullOrBlank()) {
                 ErrorBanner(
@@ -160,9 +138,9 @@ fun DashboardScreen(
                 val totalMachines = bundle.machineStatus.total
                 val operationalCount = statusMap[MachineStatuses.OPERASIONAL] ?: 0
                 val brokenOrPendingCount = (statusMap[MachineStatuses.RUSAK] ?: 0) +
-                        (statusMap[MachineStatuses.PENDING] ?: 0)
-                val inspectionOrRepairCount = (statusMap[MachineStatuses.PEMERIKSAAN] ?: 0) +
-                        (statusMap[MachineStatuses.PERBAIKAN] ?: 0)
+                        (statusMap[MachineStatuses.PENDING] ?: 0) +
+                        (statusMap[MachineStatuses.PEMERIKSAAN] ?: 0)
+                val inRepairCount = statusMap[MachineStatuses.PERBAIKAN] ?: 0
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     KpiCard("Total Mesin", totalMachines, Icons.Default.Storage, Tone.Primary, Modifier.weight(1f))
@@ -170,7 +148,7 @@ fun DashboardScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     KpiCard("Rusak / Pending", brokenOrPendingCount, Icons.Default.Warning, Tone.Danger, Modifier.weight(1f))
-                    KpiCard("Periksa / Perbaikan", inspectionOrRepairCount, Icons.Default.Handyman, Tone.Warning, Modifier.weight(1f))
+                    KpiCard("Dalam Perbaikan", inRepairCount, Icons.Default.Handyman, Tone.Warning, Modifier.weight(1f))
                 }
 
                 SectionCard(
@@ -195,7 +173,9 @@ fun DashboardScreen(
                     val emptyRingColor = LocalExtendedColors.current.borderColor
 
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(170.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.size(150.dp)) {
@@ -309,7 +289,10 @@ fun DashboardScreen(
 
                 HorizontalBarChartCard(
                     title = "Kerusakan per Lini",
-                    badgeText = "Total ${bundle.breakdownByLine.total} · Top ${bundle.breakdownByLine.top}",
+                    selectedTop = uiState.byLineTop,
+                    isLoadingTop = uiState.isLoadingByLine,
+                    onSelectTop = viewModel::selectByLineTop,
+                    subtitleTag = "Total ${bundle.breakdownByLine.total} kasus",
                     barColor = WarningMain,
                     unitSuffix = "kasus",
                     items = bundle.breakdownByLine.items.map {
@@ -319,7 +302,9 @@ fun DashboardScreen(
 
                 HorizontalBarChartCard(
                     title = "Total Waktu Perbaikan (Lapor–Selesai)",
-                    badgeText = "Top ${bundle.repairTotal.top}",
+                    selectedTop = uiState.repairTotalTop,
+                    isLoadingTop = uiState.isLoadingRepairTotal,
+                    onSelectTop = viewModel::selectRepairTotalTop,
                     barColor = BluePrimaryDark,
                     unitSuffix = bundle.repairTotal.unit,
                     items = bundle.repairTotal.items.map {
@@ -329,7 +314,9 @@ fun DashboardScreen(
 
                 HorizontalBarChartCard(
                     title = "Waktu Pengerjaan Teknisi (KYT–Selesai)",
-                    badgeText = "Top ${bundle.repairTechnician.top}",
+                    selectedTop = uiState.repairTechTop,
+                    isLoadingTop = uiState.isLoadingRepairTech,
+                    onSelectTop = viewModel::selectRepairTechTop,
                     barColor = SuccessMain,
                     unitSuffix = bundle.repairTechnician.unit,
                     items = bundle.repairTechnician.items.map {
@@ -358,14 +345,79 @@ fun DashboardScreen(
 }
 
 @Composable
+private fun TopLimitSelector(
+    selectedTop: Int,
+    isLoading: Boolean,
+    onSelectTop: (Int) -> Unit
+) {
+    val ext = LocalExtendedColors.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        Surface(
+            onClick = { if (!isLoading) expanded = true },
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.dp, ext.borderColor)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp),
+                        strokeWidth = 1.5.dp
+                    )
+                }
+                Text(
+                    text = "Top $selectedTop",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = "Pilih jumlah Top",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            listOf(5, 10, 20).forEach { limit ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "Top $limit",
+                            fontWeight = if (limit == selectedTop) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (limit == selectedTop) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectTop(limit)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ExportExcelDialog(
     isExporting: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
     onExport: (startDate: String?, endDate: String?) -> Unit
 ) {
-    var startDate by remember { mutableStateOf<LocalDate?>(DateTimeUtils.defaultDateFrom()) }
-    var endDate by remember { mutableStateOf<LocalDate?>(DateTimeUtils.todayWib()) }
+    var startDate by remember { mutableStateOf<LocalDate?>(null) }
+    var endDate by remember { mutableStateOf<LocalDate?>(null) }
     var pickingStart by remember { mutableStateOf(false) }
     var pickingEnd by remember { mutableStateOf(false) }
 
@@ -383,7 +435,7 @@ private fun ExportExcelDialog(
                         endDate?.let(DateTimeUtils::formatApiDate)
                     )
                 },
-                enabled = !isExporting,
+                enabled = !isExporting && startDate != null && endDate != null,
                 shape = RoundedCornerShape(8.dp)
             ) {
                 if (isExporting) {
@@ -401,7 +453,7 @@ private fun ExportExcelDialog(
                 ErrorBanner(message = errorMessage)
             }
             Text(
-                "Pilih rentang tanggal laporan (opsional, maks. 366 hari). Kosongkan untuk mengekspor seluruh data departemen Anda.",
+                "Pilih tanggal mulai dan tanggal akhir laporan (wajib diisi, maks. 366 hari).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -413,7 +465,7 @@ private fun ExportExcelDialog(
                 ) {
                     Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(startDate?.let(DateTimeUtils::formatApiDate) ?: "Mulai: Semua", style = MaterialTheme.typography.bodySmall)
+                    Text(startDate?.let(DateTimeUtils::formatApiDate) ?: "Tanggal Mulai", style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedButton(
                     onClick = { pickingEnd = true },
@@ -422,15 +474,7 @@ private fun ExportExcelDialog(
                 ) {
                     Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(endDate?.let(DateTimeUtils::formatApiDate) ?: "Akhir: Semua", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            if (startDate != null || endDate != null) {
-                TextButton(
-                    onClick = { startDate = null; endDate = null },
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    Text("Reset (Ekspor semua tanggal)", style = MaterialTheme.typography.labelMedium)
+                    Text(endDate?.let(DateTimeUtils::formatApiDate) ?: "Tanggal Akhir", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -455,17 +499,31 @@ private fun ExportExcelDialog(
 @Composable
 private fun HorizontalBarChartCard(
     title: String,
-    badgeText: String,
+    selectedTop: Int,
+    isLoadingTop: Boolean,
+    onSelectTop: (Int) -> Unit,
     barColor: Color,
     unitSuffix: String,
-    items: List<Pair<String, Float>>
+    items: List<Pair<String, Float>>,
+    subtitleTag: String? = null
 ) {
     val maxVal = maxOf(1f, items.maxOfOrNull { it.second } ?: 1f)
 
     SectionCard(
         title = title,
-        headerAction = { AppTag(text = badgeText) }
+        headerAction = {
+            TopLimitSelector(
+                selectedTop = selectedTop,
+                isLoading = isLoadingTop,
+                onSelectTop = onSelectTop
+            )
+        }
     ) {
+        if (!subtitleTag.isNullOrBlank()) {
+            Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                AppTag(text = subtitleTag)
+            }
+        }
         if (items.isEmpty()) {
             EmptyStateBox(
                 icon = Icons.Default.BarChart,
