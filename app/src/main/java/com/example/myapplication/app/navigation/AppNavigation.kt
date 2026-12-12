@@ -54,6 +54,7 @@ import com.example.myapplication.feature.workflow.ui.kyt.KytReviewsScreen
 import com.example.myapplication.feature.workflow.ui.repairlog.CompletedRepairsScreen
 import com.example.myapplication.feature.workflow.ui.report.ReportDamageScreen
 import com.example.myapplication.feature.workflow.ui.schedule.RepairSchedulesScreen
+import com.example.myapplication.feature.workflow.ui.tracking.TrackingScreen
 
 @Composable
 fun AppNavigation(
@@ -409,6 +410,22 @@ private fun AuthenticatedNavigation(
                         snackbarHostState = snackbarHostState,
                         contentPadding = innerPadding
                     )
+                }
+
+                entry<AppNavKey.Tracking> {
+                    if (RolePermissions.canViewTracking(user.role)) {
+                        TrackingScreen(
+                            user = user,
+                            onNavigate = ::navigateTo,
+                            snackbarHostState = snackbarHostState,
+                            contentPadding = innerPadding
+                        )
+                    } else {
+                        HomeScreen(
+                            user = user,
+                            contentPadding = innerPadding
+                        )
+                    }
                 }
 
                 entry<AppNavKey.Login> {

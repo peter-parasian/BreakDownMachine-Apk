@@ -39,6 +39,25 @@ interface WorkflowApi {
         @Body request: RejectDamageReportRequest
     ): Response<Unit>
 
+    // Damage Report Tracking
+    @GET("api/v1/damage-reports/tracking")
+    suspend fun getDamageReportTracking(
+        @Query("cursor") cursor: String? = null,
+        @Query("pageSize") pageSize: Int = 20,
+        @Query("machineId") machineId: Int? = null,
+        @Query("lineId") lineId: Int? = null,
+        @Query("stage") stage: String? = null,
+        @Query("isClosed") isClosed: Boolean? = null,
+        @Query("search") search: String? = null,
+        @Query("dateFrom") dateFrom: String? = null,
+        @Query("dateTo") dateTo: String? = null
+    ): CursorPagedResponse<DamageReportTrackingSummaryResponse>
+
+    @GET("api/v1/damage-reports/{id}/tracking")
+    suspend fun getDamageReportTrackingDetail(
+        @Path("id") id: Int
+    ): DamageReportTrackingDetailResponse
+
     // Repair Schedules
     @GET("api/v1/repair-schedules")
     suspend fun getRepairSchedules(

@@ -33,6 +33,12 @@ object RolePermissions {
     fun canReviewKyt(role: String?): Boolean =
         role == UserRoles.MANAGER_MAINTENANCE
 
+    fun canViewTracking(role: String?): Boolean =
+        role == UserRoles.LEADER_PRODUCTION ||
+                role == UserRoles.MANAGER_PRODUCTION ||
+                role == UserRoles.LEADER_MAINTENANCE ||
+                role == UserRoles.MANAGER_MAINTENANCE
+
     fun canExportMaintenanceExcel(role: String?): Boolean =
         role == UserRoles.MANAGER_MAINTENANCE
 
@@ -51,6 +57,7 @@ object RolePermissions {
             AppNavKey.PendingApprovals -> canApproveRepairSchedules(role)
             AppNavKey.CompletedRepairs -> canCompleteRepair(role)
             AppNavKey.KytReviews -> canReviewKyt(role)
+            AppNavKey.Tracking -> canViewTracking(role)
         }
     }
 

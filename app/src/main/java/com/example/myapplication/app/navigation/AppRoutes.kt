@@ -97,4 +97,10 @@ sealed interface AppNavKey : NavKey {
         override val section: String = "Maintenance"
         override val title: String = "Perbaikan Selesai"
     }
+
+    @Serializable
+    data object Tracking : AppNavKey {
+        override val section: String = "Operasional"
+        override val title: String = "Pelacakan Kasus"
+    }
 }

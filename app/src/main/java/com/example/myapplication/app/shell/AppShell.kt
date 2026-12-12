@@ -234,6 +234,9 @@ fun AppShell(
                             if (RolePermissions.canReviewKyt(user.role)) {
                                 add(NavEntry(AppNavKey.KytReviews, "Persetujuan KYT", Icons.Default.AssignmentTurnedIn))
                             }
+                            if (RolePermissions.canViewTracking(user.role)) {
+                                add(NavEntry(AppNavKey.Tracking, "Pelacakan Kasus", Icons.Default.Route))
+                            }
                         }
                         opsItems.forEach { entry ->
                             NavDrawerItem(

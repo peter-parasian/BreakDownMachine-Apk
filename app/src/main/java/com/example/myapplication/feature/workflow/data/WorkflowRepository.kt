@@ -94,6 +94,37 @@ class WorkflowRepository @Inject constructor(
             workflowApi.rejectDamageReport(reportId, RejectDamageReportRequest(reason = reason.trim()))
         }
 
+    // Damage Report Tracking
+    suspend fun getDamageReportTracking(
+        cursor: String? = null,
+        pageSize: Int = AppConstants.DEFAULT_CURSOR_PAGE_SIZE,
+        machineId: Int? = null,
+        lineId: Int? = null,
+        stage: String? = null,
+        isClosed: Boolean? = null,
+        search: String? = null,
+        dateFrom: String? = null,
+        dateTo: String? = null
+    ): ApiResult<CursorPagedResponse<DamageReportTrackingSummaryResponse>> = safeApiCall {
+        workflowApi.getDamageReportTracking(
+            cursor = cursor,
+            pageSize = pageSize,
+            machineId = machineId,
+            lineId = lineId,
+            stage = stage?.takeIf { it.isNotBlank() },
+            isClosed = isClosed,
+            search = sanitizeSearch(search),
+            dateFrom = dateFrom,
+            dateTo = dateTo
+        )
+    }
+
+    suspend fun getDamageReportTrackingDetail(
+        reportId: Int
+    ): ApiResult<DamageReportTrackingDetailResponse> = safeApiCall {
+        workflowApi.getDamageReportTrackingDetail(reportId)
+    }
+
     // Repair Schedules
     suspend fun getRepairSchedules(
         cursor: String? = null,

@@ -176,3 +176,45 @@ data class WorkflowMachineResponse(
     val status: String? = null,
     val assignments: List<WorkflowMachineAssignment> = emptyList()
 )
+
+// Damage Report Tracking DTOs
+@Serializable
+data class DamageReportTrackingSummaryResponse(
+    val reportId: Int,
+    val machineId: Int,
+    val machineName: String,
+    val machineStatus: String? = null,
+    val departmentId: Int,
+    val departmentName: String,
+    val lineId: Int,
+    val lineName: String,
+    val reportedById: Int,
+    val reportedByName: String,
+    val reportedAt: String,
+    val description: String,
+    val currentStage: String,
+    val scheduleDate: String? = null,
+    val repairCompletionTime: String? = null,
+    val currentStageLabel: String,
+    val waitingForRole: String? = null,
+    val isClosed: Boolean,
+    val stepNumber: Int,
+    val totalSteps: Int = 5
+)
+
+@Serializable
+data class TrackingEventResponse(
+    val code: String,
+    val title: String,
+    val state: String, // "Done" | "Rejected" | "Waiting"
+    val occurredAt: String? = null,
+    val actorName: String? = null,
+    val actorRole: String? = null,
+    val notes: String? = null
+)
+
+@Serializable
+data class DamageReportTrackingDetailResponse(
+    val report: DamageReportTrackingSummaryResponse,
+    val timeline: List<TrackingEventResponse> = emptyList()
+)
